@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { judge, openPhone, pc, SHOTS } from './browser';
 import {
-  contourError, onScreen, realAreaSpread, record, referenceFrame, simulateSensors, state, waitForFrame,
+  anchorError, contourError, onScreen, realAreaSpread, record, referenceFrame, shownFrame, simulateSensors, state, waitForFrame,
 } from './phone';
 import { apply } from '../../src/geometry/mat3';
 import { HIDDEN_FROM, scenes } from './scenes';
@@ -134,6 +134,10 @@ test('pizza : du démarrage à la photo', async ({}, info) => {
   const still = await shot('10-figee');
   await page.waitForTimeout(500);
   expect(Buffer.compare(still, await page.screenshot())).toBe(0);
+  s = await state(page);
+  const frozenError = anchorError(scene, { frame: (await shownFrame(page))!, unitToVideo: s.unitToVideo! }, refFrame, s.plate!.unitToReference, s.plan!);
+  console.log(`[e2e] pizza : image figée, erreur des lignes ${pc(frozenError)}`);
+  expect(frozenError).toBeLessThan(0.01);
   await page.getByRole('button', { name: 'Enregistrer la photo' }).tap();
   await page.waitForFunction(() => (window as any).__shared, null, { timeout: 5000 });
   const shared = await page.evaluate(() => (window as any).__shared as { name: string; type: string; bytes: number[] });

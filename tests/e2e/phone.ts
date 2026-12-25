@@ -5,7 +5,7 @@ import type { CutPlan } from '../../src/geometry/cuts';
 import { apply, polygonArea, type Mat3, type Vec2 } from '../../src/geometry/mat3';
 import { unitOutline } from '../../src/geometry/plate';
 import type { Scene } from '../synth/scene';
-import { CODE, FRAMES } from './scenes';
+import { CODE } from './scenes';
 
 export interface AppState {
   phase: string;
@@ -30,7 +30,7 @@ export interface Sample {
 
 /** À injecter avant la page : orientation du téléphone cohérente avec chaque image de la vidéo. */
 export async function simulateSensors(page: Page, scene: Scene): Promise<void> {
-  const angles = Array.from({ length: FRAMES }, (_, i) => {
+  const angles = Array.from({ length: scene.o.frames }, (_, i) => {
     const { alpha, beta, gamma } = scene.pose(i);
     return [alpha, beta, gamma];
   });
@@ -60,7 +60,8 @@ export async function simulateSensors(page: Page, scene: Scene): Promise<void> {
       };
       setInterval(() => {
         const [alpha, beta, gamma] = angles[current() ?? 0]!;
-        window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: alpha!, beta: beta!, gamma: gamma! }));
+        // Un simple Event : DeviceOrientationEvent n'est pas constructible dans WebKit.
+        window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha, beta, gamma }));
       }, 20);
 
       type Hook = {
@@ -112,6 +113,10 @@ export const record = (page: Page, ms: number): Promise<Sample[]> =>
 
 export const referenceFrame = (page: Page): Promise<number | null> =>
   page.evaluate(() => (window as unknown as { __frames: { reference(): number | null } }).__frames.reference());
+
+/** Numéro de l'image affichée (en direct ou figée). */
+export const shownFrame = (page: Page): Promise<number | null> =>
+  page.evaluate(() => (window as unknown as { __frames: { shown(): number | null } }).__frames.shown());
 
 /** Attend que la vidéo passe par l'une des images [from, to], et renvoie son numéro. */
 export async function waitForFrame(page: Page, from: number, to: number): Promise<number> {

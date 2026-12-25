@@ -85,6 +85,7 @@ export class App {
   private trackSize: Size = { w: 1, h: 1 };
   private lostSince = 0;
   private busy = false;
+  private waiting = false;
   /** Change à chaque nouveau plat : ignore les réponses en retard du worker. */
   private session = 0;
 
@@ -181,10 +182,7 @@ export class App {
       this.stream = stream;
       this.cameraLabel = label;
       this.video.srcObject = stream;
-      await this.video.play().catch((e: Error) => {
-        // Interrompu par un nouveau flux : la lecture reprendra d'elle-même (autoplay).
-        if (e.name !== 'AbortError') throw e;
-      });
+      await this.play();
       this.lastFrameAt = performance.now();
       this.stopClock ??= videoClock(this.video, () => this.onVideoFrame());
       return true;
@@ -198,6 +196,26 @@ export class App {
       return false;
     } finally {
       this.openingCamera = false;
+    }
+  }
+
+  private async play(): Promise<void> {
+    try {
+      await this.video.play();
+    } catch (e) {
+      const { name } = e as Error;
+      // Interrompu par un nouveau flux : la lecture reprendra d'elle-même (autoplay).
+      if (name === 'AbortError') return;
+      if (name !== 'NotAllowedError') throw e;
+      // Lecture automatique bloquée (économie d'énergie) : un geste suffit à la débloquer.
+      let playing: Promise<void> = Promise.resolve();
+      await ask({
+        title: 'Image en pause',
+        text: 'Ton téléphone attend un geste pour afficher la caméra.',
+        main: 'Afficher la caméra',
+        onMain: () => (playing = this.video.play()),
+      });
+      await playing;
     }
   }
 
@@ -248,9 +266,15 @@ export class App {
 
   private onVideoFrame(): void {
     this.lastFrameAt = performance.now();
-    if (document.hidden || this.busy) return;
+    if (document.hidden) return;
+    if (this.busy) {
+      // Calcul en cours : on enchaînera dès qu'il finit, sans attendre l'image d'après.
+      this.waiting = true;
+      return;
+    }
     if (this.phase === 'aim') {
       if (!this.grabber.capture(this.video)) return;
+      this.grabber.commit();
       this.updateLevel();
       this.countFrame();
       this.paint();
@@ -263,13 +287,14 @@ export class App {
     const t0 = performance.now();
     try {
       if (!this.grabber.capture(this.video)) return;
-      const { size, rgba } = this.grabber.shrink(this.resolution.shortSide);
+      const { size, rgba } = this.grabber.shrinkNext(this.resolution.shortSide);
       const t1 = performance.now();
       const image = this.debug ? rgba.slice(0) : null;
       const track = await this.client.track({ rgba, w: size.w, h: size.h });
       const t2 = performance.now();
       // Image figée ou nouveau plat pendant le calcul.
       if (session !== this.session || this.phase !== 'live') return;
+      this.grabber.commit();
       this.track = track;
       this.trackSize = size;
       if (image) this.lastAnalysis = { rgba: image, size };
@@ -286,6 +311,10 @@ export class App {
       this.paint();
     } finally {
       this.busy = false;
+      if (this.waiting) {
+        this.waiting = false;
+        this.onVideoFrame();
+      }
     }
   }
 
@@ -580,8 +609,8 @@ export class App {
 
   private resize(): void {
     const ratio = Math.min(2, devicePixelRatio || 1);
-    const w = Math.round(innerWidth * ratio);
-    const h = Math.round(innerHeight * ratio);
+    const w = Math.round(this.view.clientWidth * ratio);
+    const h = Math.round(this.view.clientHeight * ratio);
     if (this.view.width !== w || this.view.height !== h) {
       this.view.width = w;
       this.view.height = h;
@@ -832,8 +861,8 @@ export class App {
       if (taps >= 5) toggleDebug();
     });
 
-    addEventListener('resize', () => this.resize());
-    screen.orientation?.addEventListener?.('change', () => this.resize());
+    // Rotation, barre d'adresse qui se replie : on suit la taille réelle du canevas.
+    new ResizeObserver(() => this.resize()).observe(this.view);
     document.addEventListener('visibilitychange', () => {
       void this.updateWakeLock();
       if (!document.hidden) this.wakeUp();
@@ -899,7 +928,8 @@ export class App {
         video: this.grabber.video,
       }),
       /** Image qui a produit le résultat affiché (en direct), ou image vidéo en cours. */
-      analysis: () => (this.phase === 'live' ? this.lastAnalysis : this.grabber.shrink(REFERENCE_SIDE)),
+      analysis: () =>
+        this.phase === 'live' ? this.lastAnalysis : this.grabber.shrink(REFERENCE_SIDE, this.frozen?.frame),
       reference: () => this.plate && { rgba: this.plate.rgba, size: this.plate.size },
     };
   }

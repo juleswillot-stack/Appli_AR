@@ -46,6 +46,56 @@ test('trop incliné : l’application demande de se placer au-dessus', async ({}
   await browser.close();
 });
 
+test('plat trop uni : prévenu, puis image figée avec ses lignes', async ({}, info) => {
+  const scene = scenes.uni();
+  const { browser, page, errors } = await openPhone('uni', info.project.use);
+  await simulateSensors(page, scene);
+  await page.goto('./?debug=1');
+  await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
+  await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
+  await page.getByRole('button', { name: 'Démarrer' }).tap();
+  const seen = await waitForFrame(page, 2, 38);
+  const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
+  await page.touchscreen.tap(tap.x, tap.y);
+  await expect(page.locator('body')).toHaveAttribute('data-phase', 'adjust', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Valider' }).tap();
+  await expect(page.getByRole('heading', { name: 'Plat trop uni pour être suivi' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/imprevu-plat-uni.png` });
+  await page.locator('#dialog-main').tap();
+  await expect(page.locator('body')).toHaveAttribute('data-phase', 'frozen');
+  expect((await state(page)).unitToVideo).not.toBeNull();
+  await page.screenshot({ path: `${SHOTS}/imprevu-plat-uni-fige.png` });
+  expect(errors).toEqual([]);
+  await browser.close();
+});
+
+test('détection impossible (pas de WebGL) : forme par défaut, suivi intact', async ({}, info) => {
+  const scene = scenes.pizza();
+  const { browser, page } = await openPhone('pizza', info.project.use);
+  await simulateSensors(page, scene);
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return /webgl/.test(type) ? null : real.call(this, type, ...rest);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+    Object.assign(window, { OffscreenCanvas: undefined });
+  });
+  await page.goto('./?debug=1');
+  await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
+  await page.getByRole('button', { name: 'Démarrer' }).tap();
+  const seen = await waitForFrame(page, 5, 40);
+  const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
+  await page.touchscreen.tap(tap.x, tap.y);
+  await expect(page.locator('body')).toHaveAttribute('data-phase', 'adjust', { timeout: 20_000 });
+  expect((await state(page)).plate!.detected).toBe(false);
+  await expect(page.locator('#hint')).toContainText('Contour non trouvé');
+  await page.screenshot({ path: `${SHOTS}/imprevu-forme-par-defaut.png` });
+  await page.getByRole('button', { name: 'Valider' }).tap();
+  await page.waitForFunction(() => (window as any).__app.state().track?.tracking, null, { timeout: 5000 });
+  await browser.close();
+});
+
 test('rotation de l’écran, caméra coupée, mode debug', async ({}, info) => {
   const scene = scenes.pizza();
   const { browser, page, errors } = await openPhone('pizza', info.project.use);

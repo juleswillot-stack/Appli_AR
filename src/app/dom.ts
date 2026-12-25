@@ -32,6 +32,8 @@ export interface DialogOptions {
   main: string;
   other?: string;
   imageUrl?: string;
+  /** Appelé directement dans le geste, pour ce qu'iOS n'accorde qu'à ce moment. */
+  onMain?: () => void;
 }
 
 /** Affiche un message et attend le choix : 'main', 'other', ou 'closed' (Échap). */
@@ -53,6 +55,7 @@ export function ask(o: DialogOptions): Promise<'main' | 'other' | 'closed'> {
     let choice: 'main' | 'other' | 'closed' = 'closed';
     main.onclick = () => {
       choice = 'main';
+      o.onMain?.();
       dialog.close();
     };
     other.onclick = () => {

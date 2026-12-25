@@ -19,43 +19,80 @@ function context(canvas: HTMLCanvasElement, options?: CanvasRenderingContext2DSe
   return ctx;
 }
 
-export class FrameGrabber {
-  /** Copie de l'image vidéo en cours, à pleine résolution. */
-  readonly buffer = document.createElement('canvas');
-  private readonly bufferCtx = context(this.buffer, { alpha: false });
-  /** Image réduite pour l'analyse, gardée en mémoire centrale pour une lecture rapide. */
-  readonly small = document.createElement('canvas');
-  private readonly smallCtx = context(this.small, { willReadFrequently: true });
+interface Surface {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+}
 
+function surface(options: CanvasRenderingContext2DSettings): Surface {
+  const canvas = document.createElement('canvas');
+  return { canvas, ctx: context(canvas, options) };
+}
+
+/**
+ * Deux tampons : l'un reçoit la nouvelle image pendant que l'autre, déjà analysé, reste
+ * affiché. `commit()` les échange quand les lignes de la nouvelle image sont prêtes : une
+ * image figée ou une photo a donc toujours SES lignes, jamais celles de l'image d'avant.
+ */
+export class FrameGrabber {
+  private shown = surface({ alpha: false });
+  private next = surface({ alpha: false });
+  /** Image réduite pour l'analyse, gardée en mémoire centrale pour une lecture rapide. */
+  private readonly reduced = surface({ willReadFrequently: true });
+
+  /** Image affichée, à pleine résolution. */
+  get buffer(): HTMLCanvasElement {
+    return this.shown.canvas;
+  }
+  get small(): HTMLCanvasElement {
+    return this.reduced.canvas;
+  }
   get video(): Size {
     return { w: this.buffer.width, h: this.buffer.height };
   }
 
-  /** Copie l'image courante de la vidéo. Faux si elle n'est pas prête. */
+  /** Copie l'image courante de la vidéo dans le tampon caché. Faux si elle n'est pas prête. */
   capture(video: HTMLVideoElement): boolean {
     const w = video.videoWidth;
     const h = video.videoHeight;
     if (!w || !h || video.readyState < 2) return false;
-    if (this.buffer.width !== w || this.buffer.height !== h) {
-      this.buffer.width = w;
-      this.buffer.height = h;
+    const { canvas, ctx } = this.next;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
     }
-    this.bufferCtx.drawImage(video, 0, 0, w, h);
+    ctx.drawImage(video, 0, 0, w, h);
     return true;
   }
 
-  /** Réduit le tampon à la taille d'analyse et en lit les pixels. */
-  shrink(shortSide: number): Grab {
-    const size = analysisSize(this.video, shortSide);
-    if (this.small.width !== size.w || this.small.height !== size.h) {
-      this.small.width = size.w;
-      this.small.height = size.h;
-    }
-    this.smallCtx.drawImage(this.buffer, 0, 0, size.w, size.h);
-    return { size, rgba: this.smallCtx.getImageData(0, 0, size.w, size.h).data.buffer as ArrayBuffer };
+  /** La dernière image capturée devient l'image affichée. */
+  commit(): void {
+    [this.shown, this.next] = [this.next, this.shown];
   }
 
-  /** Copie indépendante du tampon (image de référence, image figée). */
+  /** Réduit une image à la taille d'analyse et en lit les pixels. */
+  private reduce(source: HTMLCanvasElement, shortSide: number): Grab {
+    const size = analysisSize({ w: source.width, h: source.height }, shortSide);
+    const { canvas, ctx } = this.reduced;
+    if (canvas.width !== size.w || canvas.height !== size.h) {
+      canvas.width = size.w;
+      canvas.height = size.h;
+    }
+    ctx.drawImage(source, 0, 0, size.w, size.h);
+    return { size, rgba: ctx.getImageData(0, 0, size.w, size.h).data.buffer as ArrayBuffer };
+  }
+
+  /** Image capturée, pas encore affichée. */
+  shrinkNext(shortSide: number): Grab {
+    return this.reduce(this.next.canvas, shortSide);
+  }
+
+  /** Image affichée (ou une autre image donnée). */
+  shrink(shortSide: number, source = this.buffer): Grab {
+    return this.reduce(source, shortSide);
+  }
+
+  /** Copie indépendante de l'image affichée (référence, image figée). */
   snapshot(): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = this.buffer.width;

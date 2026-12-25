@@ -52,16 +52,16 @@ body {
   width: 100%;
   height: 100%;
 }
-/* La vidéo reste dans la page (iOS cesse de la décoder sinon), cachée par le canevas. */
+/*
+ * Le canevas, puis l'accueil, recouvrent la vidéo. Ne JAMAIS la masquer avec display ou
+ * visibility : WebKit (Safari) refuse alors de lancer l'image de la caméra.
+ */
 #video {
   object-fit: cover;
 }
 #view {
   touch-action: none;
   background: var(--four);
-}
-body[data-phase='home'] #stage {
-  visibility: hidden;
 }
 
 /* --- Accueil --- */

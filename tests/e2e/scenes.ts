@@ -1,7 +1,7 @@
 /** Vidéos synthétiques des tests de bout en bout, avec leur vérité terrain. */
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
-import { CAKE, cakeTexture, handheld, PIZZA, pizzaTexture, Scene, type Frame } from '../synth/scene';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { CAKE, cakeTexture, handheld, PIZZA, pizzaTexture, plainTexture, Scene, type Frame } from '../synth/scene';
 
 /** Images calculées. La vidéo les joue à l'endroit puis à l'envers : boucle sans saut. */
 export const FRAMES = 180;
@@ -32,6 +32,12 @@ export const scenes = {
     new Scene({
       ...common, plate: CAKE, top: cakeTexture(),
       pose: handheld({ distance: 52, tilt: 5, tiltSwing: 8, roll: 18, drift: 3, alpha0: 74 }),
+    }),
+  /** Glaçage lisse : visible, mais impossible à suivre. */
+  uni: (): Scene =>
+    new Scene({
+      plate: PIZZA, top: plainTexture(), frames: 40,
+      pose: handheld({ distance: 55, tilt: 5, tiltSwing: 4, roll: 8, drift: 2 }),
     }),
 };
 export type SceneName = keyof typeof scenes;
@@ -85,8 +91,10 @@ export function makeVideo(name: SceneName): void {
   const path = videoPath(name);
   if (existsSync(path)) return;
   mkdirSync(DIR, { recursive: true });
+  // Une vidéo pèse 220 Mo : on ne garde que la version à jour.
+  for (const old of readdirSync(DIR)) if (old.startsWith(`${name}-`)) rmSync(`${DIR}/${old}`);
   const scene = scenes[name]();
-  const frames = Array.from({ length: FRAMES }, (_, i) => yuv420(stamp(scene.render(i), i)));
+  const frames = Array.from({ length: scene.o.frames }, (_, i) => yuv420(stamp(scene.render(i), i)));
   const fd = openSync(`${path}.tmp`, 'w');
   writeSync(fd, `YUV4MPEG2 W${scene.width} H${scene.height} F${FPS}:1 Ip A1:1 C420jpeg\n`);
   for (const f of [...frames, ...[...frames].reverse()]) {
