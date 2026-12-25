@@ -23,7 +23,7 @@ import { AdaptiveResolution } from './adaptive';
 import { ASSETS, loadEngineFiles } from './assets';
 import { cameraErrorMessage, closeStream, openCamera } from './camera';
 import { debugEnabled, installDebugPanel, toggleDebug, type DebugPanel } from './debug';
-import { $, ask, drawHero, setChecked, setHint, toast } from './dom';
+import { $, ask, drawHero, setButton, setChecked, setHint, toast } from './dom';
 import { reportError } from './errors';
 import { copyCanvas, FrameGrabber, releaseCanvas, videoClock } from './frames';
 import { drawCuts, drawDebug, drawEditor, drawHandles, drawToppings, type CutStyle, type HandleMark } from './overlay';
@@ -287,7 +287,8 @@ export class App {
           : 'Contour non trouvé : pose la forme sur le plat avec les poignées.',
       );
     }
-    $('freeze').textContent = phase === 'frozen' ? 'Reprendre' : 'Figer l’image';
+    if (phase === 'frozen') setButton('freeze', 'play', 'Reprendre');
+    else setButton('freeze', 'pause', 'Figer', 'Figer l’image');
     this.lostSince = 0;
     void this.updateWakeLock();
     this.syncControls();
@@ -938,7 +939,8 @@ export class App {
       doubts > 0
         ? `Je ne vois pas bien ${doubts === 1 ? 'une coupe' : `${doubts} coupes`}. Pose les pointillés sur tes vraies coupes, puis valide.`
         : `d’écart. ${verdict} Part ${big + 1} : ${percent(each[big]!)}, part ${small + 1} : ${percent(each[small]!)}.`;
-    $('check-share').textContent = doubts > 0 ? 'Valider les traits' : 'Partager';
+    if (doubts > 0) setButton('check-share', 'done', 'Valider les traits');
+    else setButton('check-share', 'share', 'Partager');
     $('check-share').className = `btn ${doubts > 0 ? 'primary' : 'ghost'}`;
     $('check-done').className = `btn ${doubts > 0 ? 'ghost' : 'primary'}`;
   }

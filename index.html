@@ -8,14 +8,14 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="description" content="Filme une pizza ou un gâteau et coupe-le en parts vraiment égales." />
-    <meta name="theme-color" content="#1b1210" />
+    <meta name="theme-color" content="#8a1c22" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Parts égales" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./icons/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
   <body data-phase="home">
@@ -24,38 +24,55 @@
       <canvas id="view"></canvas>
     </div>
 
+    <!-- Icônes -->
+    <svg width="0" height="0" class="sprite" aria-hidden="true">
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></symbol>
+      <symbol id="i-sizes" viewBox="0 0 24 24"><path d="M21 12c.6 0 1-.4.9-1A10 10 0 0 0 13 2.1c-.6-.1-1 .3-1 .9v8a1 1 0 0 0 1 1z"/><path d="M21.2 15.9A10 10 0 1 1 8 2.8"/></symbol>
+      <symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.9 1.5L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.9-2.5L19.4 9.5A2 2 0 0 0 17.5 8Z"/></symbol>
+      <symbol id="i-toppings" viewBox="0 0 24 24"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.6"/><circle cx="17" cy="16" r="4"/><circle cx="17" cy="16" r="1.2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 12l3 3 5-6"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 2v13M16 6l-4-4-4 4M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/></symbol>
+      <symbol id="i-done" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-outline" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="4" r="2" fill="currentColor"/><circle cx="20" cy="12" r="2" fill="currentColor"/></symbol>
+    </svg>
+
     <!-- Accueil -->
     <main id="home" class="screen">
       <svg class="hero" viewBox="0 0 400 400" role="img" aria-label="Pizza découpée en huit parts égales">
         <g id="hero-slices"></g>
       </svg>
-      <div class="home-text">
-        <h1 id="title">À parts égales</h1>
-        <p>Filme une pizza ou un gâteau : les lignes de coupe se posent dessus et y restent.</p>
-      </div>
-      <div class="home-actions">
-        <button id="start" class="btn primary big">Démarrer</button>
-        <div id="engine" class="engine" role="status">
-          <span id="engine-text">Préparation…</span>
-          <span class="bar"><i id="engine-bar"></i></span>
+      <div class="home-card glass">
+        <div class="home-text">
+          <h1 id="title">À parts égales</h1>
+          <p>Filme ta pizza ou ton gâteau. Les lignes de coupe se posent dessus.</p>
         </div>
-        <p class="fine">Aucune image ne quitte ton téléphone.</p>
+        <div class="home-actions">
+          <button id="start" class="btn primary big">Démarrer</button>
+          <div id="engine" class="engine" role="status">
+            <span id="engine-text">Préparation…</span>
+            <span class="bar"><i id="engine-bar"></i></span>
+          </div>
+          <p class="fine">Aucune image ne quitte ton téléphone.</p>
+        </div>
       </div>
     </main>
 
     <!-- Consigne en haut de l'écran -->
-    <div id="hint" class="hint" role="status" aria-live="polite" hidden></div>
+    <div id="hint" class="hint glass" role="status" aria-live="polite" hidden></div>
 
     <!-- Niveau à bulle -->
     <div id="level" hidden aria-hidden="true"><i></i></div>
 
     <!-- Visée -->
     <section id="aim" class="panel" aria-label="Visée">
-      <button id="aim-back" class="btn ghost">Accueil</button>
+      <button id="aim-back" class="glass pill">Accueil</button>
     </section>
 
     <!-- Correction du contour -->
-    <section id="adjust" class="panel sheet" aria-label="Contour du plat">
+    <section id="adjust" class="panel sheet glass" aria-label="Contour du plat">
       <div class="segmented" role="radiogroup" aria-label="Forme du plat">
         <button id="kind-round" role="radio" aria-checked="true">Rond</button>
         <button id="kind-rect" role="radio" aria-checked="false">Rectangle</button>
@@ -68,38 +85,40 @@
     </section>
 
     <!-- Découpe -->
-    <section id="cut" class="panel sheet" aria-label="Découpe">
-      <div class="stepper">
-        <button id="less" class="round" aria-label="Une part de moins">−</button>
-        <output id="count" aria-live="polite"><b>8</b> <span>parts</span></output>
-        <button id="more" class="round" aria-label="Une part de plus">+</button>
+    <section id="cut" class="panel" aria-label="Découpe">
+      <div class="glass tools">
+        <button id="tool-sizes" class="chip"><svg class="ic" aria-hidden="true"><use href="#i-sizes" /></svg>Tailles</button>
+        <button id="tool-weight" class="chip"><svg class="ic" aria-hidden="true"><use href="#i-weight" /></svg>Poids</button>
+        <button id="tool-toppings" class="chip"><svg class="ic" aria-hidden="true"><use href="#i-toppings" /></svg>Garniture</button>
+        <button id="tool-check" class="chip"><svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>Vérifier</button>
       </div>
-      <label id="turn-row" class="turn">
-        <span>Pivoter</span>
-        <input id="turn" type="range" min="-100" max="100" value="0" step="1" aria-label="Faire pivoter la découpe" />
-      </label>
-      <div id="rect-row" class="row" hidden>
-        <div class="segmented" role="radiogroup" aria-label="Disposition des parts">
-          <button id="layout-grid" role="radio" aria-checked="true">Grille</button>
-          <button id="layout-strips" role="radio" aria-checked="false">Bandes</button>
+      <div class="glass main">
+        <div class="stepper">
+          <button id="less" class="round" aria-label="Une part de moins">−</button>
+          <output id="count" aria-live="polite"><b>8</b> <span>parts</span></output>
+          <button id="more" class="round" aria-label="Une part de plus">+</button>
         </div>
-        <button id="quarter" class="btn ghost compact">Tourner 90°</button>
+        <label id="turn-row" class="turn">
+          <span>Pivoter</span>
+          <input id="turn" type="range" min="-100" max="100" value="0" step="1" aria-label="Faire pivoter la découpe" />
+        </label>
+        <div id="rect-row" class="row" hidden>
+          <div class="segmented" role="radiogroup" aria-label="Disposition des parts">
+            <button id="layout-grid" role="radio" aria-checked="true">Grille</button>
+            <button id="layout-strips" role="radio" aria-checked="false">Bandes</button>
+          </div>
+          <button id="quarter" class="btn ghost compact">Tourner 90°</button>
+        </div>
       </div>
-      <div class="row tools">
-        <button id="tool-sizes" class="chip">Tailles</button>
-        <button id="tool-weight" class="chip">Poids</button>
-        <button id="tool-toppings" class="chip">Garniture</button>
-        <button id="tool-check" class="chip">Vérifier</button>
-      </div>
-      <div class="row actions">
-        <button id="freeze" class="btn ghost">Figer l’image</button>
-        <button id="photo" class="btn ghost">Enregistrer la photo</button>
-        <button id="restart" class="btn ghost">Recommencer</button>
+      <div class="actions">
+        <button id="freeze" class="glass pill" aria-label="Figer l’image"><svg class="ic" aria-hidden="true"><use href="#i-pause" /></svg><span>Figer</span></button>
+        <button id="photo" class="glass pill" aria-label="Enregistrer la photo"><svg class="ic" aria-hidden="true"><use href="#i-save" /></svg><span>Enregistrer</span></button>
+        <button id="restart" class="glass pill"><svg class="ic" aria-hidden="true"><use href="#i-redo" /></svg><span>Recommencer</span></button>
       </div>
     </section>
 
     <!-- Tailles des parts -->
-    <section id="sizes" class="panel sheet" aria-label="Taille des parts">
+    <section id="sizes" class="panel sheet glass" aria-label="Taille des parts">
       <div class="stepper small">
         <button id="part-prev" class="round" aria-label="Part précédente">‹</button>
         <output id="part-name" aria-live="polite"><b>Part 1</b></output>
@@ -118,7 +137,7 @@
     </section>
 
     <!-- Poids des parts -->
-    <section id="weight" class="panel sheet" aria-label="Poids des parts">
+    <section id="weight" class="panel sheet glass" aria-label="Poids des parts">
       <div class="row">
         <label class="field"><span>Poids total (g)</span>
           <input id="grams" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="ex. 450" autocomplete="off" /></label>
@@ -133,7 +152,7 @@
     </section>
 
     <!-- Garnitures équitables -->
-    <section id="toppings" class="panel sheet" aria-label="Garniture équitable">
+    <section id="toppings" class="panel sheet glass" aria-label="Garniture équitable">
       <p id="toppings-text" class="note" role="status"></p>
       <div class="row">
         <button id="toppings-clear" class="btn ghost">Effacer</button>
@@ -142,20 +161,20 @@
     </section>
 
     <!-- Contrôle après coupe -->
-    <section id="check" class="panel sheet" aria-label="Contrôle après coupe">
+    <section id="check" class="panel sheet glass" aria-label="Contrôle après coupe">
       <div class="score"><b id="check-score">–</b><p id="check-text" role="status"></p></div>
-      <div class="row actions">
-        <button id="check-contour" class="btn ghost">Corriger le contour</button>
-        <button id="check-share" class="btn ghost">Partager</button>
+      <div class="row">
+        <button id="check-contour" class="btn ghost" aria-label="Corriger le contour"><svg class="ic" aria-hidden="true"><use href="#i-outline" /></svg><span>Contour</span></button>
+        <button id="check-share" class="btn ghost"><svg class="ic" aria-hidden="true"><use href="#i-share" /></svg><span>Partager</span></button>
         <button id="check-done" class="btn primary">Terminé</button>
       </div>
     </section>
 
     <!-- Attente pendant la détection -->
-    <div id="spinner" hidden role="status"><i></i><span>Je cherche le contour…</span></div>
+    <div id="spinner" class="glass" hidden role="status"><i></i><span>Je cherche le contour…</span></div>
 
     <!-- Messages qui demandent un choix -->
-    <dialog id="dialog">
+    <dialog id="dialog" class="glass">
       <h2 id="dialog-title"></h2>
       <p id="dialog-text"></p>
       <img id="dialog-image" alt="Photo avec les lignes de coupe" hidden />

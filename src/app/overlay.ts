@@ -4,10 +4,11 @@ import { apply, polygonArea, projectiveW, type Mat3, type Vec2 } from '../geomet
 
 type Ctx = CanvasRenderingContext2D;
 
-const DARK = 'rgba(20, 10, 8, 0.82)';
+const DARK = 'rgba(12, 10, 10, 0.72)';
 const LIGHT = '#ffffff';
-const ACCENT = '#f0b13c';
-const FONT = "ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif";
+const ACCENT = '#ffd24a';
+const INK = '#141112';
+const FONT = 'system-ui, -apple-system, sans-serif';
 
 /** Trait clair avec liseré sombre : visible sur tout fond. */
 function stroke(ctx: Ctx, path: Path2D, width: number, px: number, color = LIGHT): void {
@@ -47,7 +48,7 @@ export function drawCuts(
   const edge = outline.map((p) => apply(m, p));
   const picked = style.selected != null ? plan.pieces[style.selected] : undefined;
   if (picked) {
-    ctx.fillStyle = 'rgba(240, 177, 60, 0.42)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
     ctx.fill(polyline(picked.map((p) => apply(m, p)), true));
   }
   stroke(ctx, polyline(edge, true), 2, px);
@@ -61,7 +62,7 @@ export function drawCuts(
     path.moveTo(p.x, p.y);
     path.lineTo(q.x, q.y);
   });
-  stroke(ctx, cuts, 3.4, px);
+  stroke(ctx, cuts, 3, px);
   if (style.doubtful?.some(Boolean)) {
     ctx.setLineDash([9 * px, 9 * px]);
     stroke(ctx, doubtful, 3.4, px, ACCENT);
@@ -80,12 +81,12 @@ export function drawCuts(
   at.forEach((p, i) => {
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
-    ctx.fillStyle = DARK;
+    ctx.fillStyle = LIGHT;
     ctx.fill();
     ctx.lineWidth = 1.5 * px;
-    ctx.strokeStyle = LIGHT;
+    ctx.strokeStyle = DARK;
     ctx.stroke();
-    ctx.fillStyle = LIGHT;
+    ctx.fillStyle = INK;
     ctx.fillText(String(i + 1), p.x, p.y + r * 0.06);
   });
   if (style.tags) drawTags(ctx, at, style.tags, r, gap, px);
@@ -106,12 +107,12 @@ function drawTags(ctx: Ctx, at: readonly Vec2[], tags: readonly (readonly string
     const top = up ? p.y - r - 3 * px - h : p.y + r + 3 * px;
     ctx.beginPath();
     ctx.roundRect(p.x - w / 2, top, w, h, Math.min(h / 2, size * 0.7));
-    ctx.fillStyle = LIGHT;
+    ctx.fillStyle = DARK;
     ctx.fill();
-    ctx.lineWidth = 1.5 * px;
-    ctx.strokeStyle = DARK;
+    ctx.lineWidth = px;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
     ctx.stroke();
-    ctx.fillStyle = '#1b1210';
+    ctx.fillStyle = LIGHT;
     text.forEach((t, k) => ctx.fillText(t, p.x, top + size * 0.2 + line * (k + 0.5)));
   });
 }
@@ -161,7 +162,7 @@ export function drawHandles(ctx: Ctx, marks: readonly HandleMark[], px: number):
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2.2 * px;
-    ctx.strokeStyle = active ? '#1b1210' : LIGHT;
+    ctx.strokeStyle = active ? INK : LIGHT;
     ctx.stroke(arrows);
   }
 }

@@ -127,6 +127,13 @@ vues ou validées. L'écart est mesuré par rapport aux tailles choisies.
 
 **Garniture d'un gâteau rectangulaire :** seul le sens de la grille peut changer (deux possibilités).
 
+**Style « Verre ».** Les commandes flottent sur l'image en verre dépoli. Le verre assombrit ce qu'il recouvre : même
+sur une nappe toute blanche, le texte des boutons garde un contraste d'au moins 4,5. Si l'iPhone est réglé sur « Réduire la
+transparence », le verre devient opaque. Police du système, aucune police à télécharger.
+
+**Boutons courts, noms complets.** « Figer », « Enregistrer » et « Contour » s'affichent en court à côté d'une icône.
+VoiceOver lit « Figer l'image », « Enregistrer la photo » et « Corriger le contour ».
+
 **Un seul écran de réglage caché.** Le champ de vision (65° par défaut) se règle dans le mode debug.
 
 ## Limites connues
@@ -150,7 +157,8 @@ vues ou validées. L'écart est mesuré par rapport aux tailles choisies.
 - **Contour automatique** : sur 50 photos réelles de pizzas et gâteaux (COCO), le recouvrement médian est de
   0,90. Il échoue surtout sur les vues de côté et prend parfois l'assiette avec le plat. Les poignées servent
   à ça.
-- Les tests WebKit utilisent le moteur de Safari sous Linux, **pas le vrai Safari d'iOS**.
+- Les tests WebKit utilisent le moteur de Safari sous Linux, **pas le vrai Safari d'iOS**. Ce moteur
+  de test n'affiche pas le flou du verre : son rendu et sa fluidité restent à vérifier sur un iPhone.
 
 ## Licences
 

@@ -29,9 +29,9 @@ export async function composePhoto(
     const w = Math.min(size.w - 24 * px, ctx.measureText(caption).width + 40 * px);
     ctx.beginPath();
     ctx.roundRect((size.w - w) / 2, size.h - 78 * px, w, 50 * px, 25 * px);
-    ctx.fillStyle = 'rgba(27, 18, 16, 0.86)';
+    ctx.fillStyle = 'rgba(20, 17, 18, 0.78)';
     ctx.fill();
-    ctx.fillStyle = '#fff3df';
+    ctx.fillStyle = '#fff';
     ctx.fillText(caption, size.w / 2, size.h - 53 * px, w - 24 * px);
   }
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92));

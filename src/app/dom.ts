@@ -76,7 +76,15 @@ export function setChecked(ids: Record<string, boolean>): void {
   for (const [id, on] of Object.entries(ids)) $(id).setAttribute('aria-checked', String(on));
 }
 
-/** Pizza de l'accueil : huit parts égales, légèrement écartées. */
+/** Bouton à icône : change l'icône, le texte court affiché et, au besoin, le nom complet lu à voix haute. */
+export function setButton(id: string, icon: string, text: string, label = text): void {
+  const el = $(id);
+  el.querySelector('use')!.setAttribute('href', `#i-${icon}`);
+  el.querySelector('span')!.textContent = text;
+  el.setAttribute('aria-label', label);
+}
+
+/** Pizza de l'accueil : huit parts égales, la première déjà servie. */
 export function drawHero(): void {
   const ns = 'http://www.w3.org/2000/svg';
   const group = document.getElementById('hero-slices')!;
@@ -87,31 +95,20 @@ export function drawHero(): void {
     return el;
   };
   const N = 8;
-  const at = (r: number, t: number): [number, number] => [200 + r * Math.cos(t), 200 + r * Math.sin(t)];
-  const wedge = (r: number, a: number, b: number): string => {
-    const [x0, y0] = at(r, a);
-    const [x1, y1] = at(r, b);
-    return `M200 200L${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}Z`;
-  };
-  // Garniture posée à la main : [angle dans la part, rayon, taille, couleur].
-  const toppings: [number, number, number, string][][] = [
-    [[0.3, 120, 17, '#a92f1d'], [0.68, 78, 13, '#a92f1d'], [0.62, 142, 7, '#3e6b34']],
-    [[0.5, 104, 18, '#a92f1d'], [0.24, 146, 7, '#2a2019'], [0.72, 146, 8, '#3e6b34']],
-  ];
+  const R = 215;
   for (let i = 0; i < N; i++) {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / N;
     const b = a + (2 * Math.PI) / N;
     const mid = (a + b) / 2;
-    const g = add(group, 'g', {
+    const gap = i === 0 ? 24 : 3;
+    const slice = add(group, 'g', {
       class: 'slice',
-      style: `--i:${i};transform:translate(${9 * Math.cos(mid)}px,${9 * Math.sin(mid)}px)`,
+      style: `--i:${i};transform:translate(${gap * Math.cos(mid)}px,${gap * Math.sin(mid)}px)`,
     });
-    add(g, 'path', { d: wedge(178, a, b), fill: '#c98a45' });
-    add(g, 'path', { d: wedge(158, a, b), fill: '#d9482b' });
-    add(g, 'path', { d: wedge(150, a, b), fill: '#f2bf57' });
-    for (const [t, r, size, fill] of toppings[i % 2]!) {
-      const [x, y] = at(r, a + t * (b - a));
-      add(g, 'circle', { cx: x, cy: y, r: size, fill });
-    }
+    const clip = add(slice, 'clipPath', { id: `slice-${i}` });
+    add(clip, 'path', {
+      d: `M200 200L${200 + R * Math.cos(a)} ${200 + R * Math.sin(a)}A${R} ${R} 0 0 1 ${200 + R * Math.cos(b)} ${200 + R * Math.sin(b)}Z`,
+    });
+    add(slice, 'image', { href: './pizza.webp', width: 400, height: 400, 'clip-path': `url(#slice-${i})` });
   }
 }
