@@ -547,44 +547,61 @@ input[type='range']::-webkit-slider-thumb {
 }
 /* Fin et translucide : il guide sans cacher le plat. Les touches passent au travers. */
 #level {
-  --teinte: var(--clair);
+  --teinte: #ffe3b0; /* crème : à redresser un peu */
+  --cote: min(76vw, 58vh, 320px);
   position: fixed;
   left: 50%;
   top: 50%;
-  width: 84px;
-  height: 84px;
-  margin: -42px 0 0 -42px;
-  border: 2px solid rgb(255 255 255 / 0.75);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(0 0 0 / 0.35);
+  width: var(--cote);
+  height: var(--cote);
+  margin: calc(var(--cote) / -2) 0 0 calc(var(--cote) / -2);
+  perspective: 620px;
   pointer-events: none;
-  transition: width 0.2s, height 0.2s, margin 0.2s, border-color 0.2s;
+  /* Ombre douce plutôt qu'un liseré noir : visible sur une nappe blanche sans durcir le trait. */
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.7)) drop-shadow(0 1px 5px rgb(0 0 0 / 0.4));
+}
+#level div {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.16s ease-out;
 }
 #level i {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 24px;
-  height: 24px;
-  margin: -12px 0 0 -12px;
-  border-radius: 50%;
-  background: var(--teinte);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
-  transition: transform 0.12s linear, background 0.2s;
+  width: 22%;
+  height: 22%;
+  border: 0 solid var(--teinte);
+  opacity: 0.92;
+  transition: border-color 0.35s;
 }
-/* Bien placé : l'anneau se resserre sur la bulle et dégage le plat. */
+#level i:nth-child(1) {
+  left: 0;
+  top: 0;
+  border-width: 5px 0 0 5px;
+  border-top-left-radius: 26px;
+}
+#level i:nth-child(2) {
+  right: 0;
+  top: 0;
+  border-width: 5px 5px 0 0;
+  border-top-right-radius: 26px;
+}
+#level i:nth-child(3) {
+  right: 0;
+  bottom: 0;
+  border-width: 0 5px 5px 0;
+  border-bottom-right-radius: 26px;
+}
+#level i:nth-child(4) {
+  left: 0;
+  bottom: 0;
+  border-width: 0 0 5px 5px;
+  border-bottom-left-radius: 26px;
+}
 #level[data-zone='good'] {
-  --teinte: var(--vert);
-  width: 44px;
-  height: 44px;
-  margin: -22px 0 0 -22px;
-  border-color: var(--vert);
-}
-#level[data-zone='fair'] {
-  --teinte: var(--alerte);
+  --teinte: #a8f0cb; /* menthe */
 }
 #level[data-zone='bad'] {
-  --teinte: var(--rouge);
+  --teinte: #ffab9c; /* corail */
 }
 
 /* --- Attente, messages --- */

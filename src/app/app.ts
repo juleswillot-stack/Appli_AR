@@ -421,12 +421,12 @@ export class App {
     const tilt = tiltDeg(normal);
     const zone = tilt <= GOOD_TILT_DEG ? 'good' : tilt <= MAX_LOCK_TILT_DEG ? 'fair' : 'bad';
     level.dataset.zone = zone;
-    // La bulle monte vers le côté le plus haut, comme un vrai niveau. Dans la zone verte, elle se cale
-    // au centre : inutile de chercher le zéro exact, qui tremble avec la main.
-    const k = zone === 'good' ? 0 : Math.min(1, 0.45 + ((tilt - GOOD_TILT_DEG) / 25) * 0.55) * 32;
     const n = Math.hypot(normal.x, normal.y) || 1;
+    // Le cadre penche comme le téléphone : son côté le plus haut paraît plus loin. Dans la zone verte,
+    // il se redresse d'un coup : inutile de chercher le zéro exact, qui tremble avec la main.
+    const angle = zone === 'good' ? 0 : Math.min(50, 14 + (tilt - GOOD_TILT_DEG) * 1.1);
     (level.firstElementChild as HTMLElement).style.transform =
-      `translate(${(-normal.x / n) * k}px, ${(-normal.y / n) * k}px)`;
+      `rotateX(${(normal.y / n) * angle}deg) rotateY(${(-normal.x / n) * angle}deg)`;
     setHint(
       zone === 'bad'
         ? 'Trop incliné : place-toi davantage au-dessus du plat'

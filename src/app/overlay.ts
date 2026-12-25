@@ -7,7 +7,6 @@ type Ctx = CanvasRenderingContext2D;
 const DARK = 'rgba(12, 10, 10, 0.72)';
 const LIGHT = '#ffffff';
 const ACCENT = '#ffd24a';
-const INK = '#141112';
 const FONT = 'system-ui, -apple-system, sans-serif';
 
 /** Trait clair avec liseré sombre : visible sur tout fond. */
@@ -115,12 +114,17 @@ export function drawCuts(
   at.forEach((p, i) => {
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
-    ctx.fillStyle = LIGHT;
+    // Pastille de verre : le plat se voit au travers, le chiffre reste net grâce à son contour sombre.
+    ctx.fillStyle = 'rgba(20, 17, 18, 0.24)';
     ctx.fill();
-    ctx.lineWidth = 1.5 * px;
-    ctx.strokeStyle = DARK;
+    ctx.lineWidth = 1.2 * px;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
     ctx.stroke();
-    ctx.fillStyle = INK;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.min(3 * px, r * 0.24);
+    ctx.strokeStyle = 'rgba(12, 10, 10, 0.6)';
+    ctx.strokeText(String(i + 1), p.x, p.y + r * 0.06);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.fillText(String(i + 1), p.x, p.y + r * 0.06);
   });
   if (style.tags) drawTags(ctx, at, style.tags, r, gap, px);

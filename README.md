@@ -138,8 +138,11 @@ devient la référence du suivi.
 **Rectangle : « Tourner 90° » au lieu du curseur.** Une grille tournée d'un angle quelconque ne donne pas
 des parts égales. Le curseur sert aux plats ronds.
 
-**Niveau à bulle pendant la visée.** Vert jusqu'à 10° : la bulle se cale au centre et l'anneau se resserre. Orange jusqu'à 25°, rouge au-delà avec demande de se
-placer plus au-dessus.
+**Cadre pendant la visée.** Quatre coins autour du plat penchent comme le téléphone ; le milieu, où l'on touche, reste
+libre. Menthe jusqu'à 10° : le cadre se redresse d'un coup. Crème jusqu'à 25°, corail au-delà, avec demande de se placer
+plus au-dessus.
+
+**Numéros des parts translucides.** Pastille de verre à 24 % et chiffre blanc à contour sombre.
 
 **Plat allongé (pain, bûche) : tranches en travers.** Au-delà d'un rapport longueur/largeur de 1,8, les coupes en
 étoile couperaient le plat dans sa longueur. L'app coupe alors en tranches perpendiculaires à la longueur, d'aire
