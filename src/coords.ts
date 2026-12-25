@@ -17,7 +17,7 @@ export interface Size {
 }
 
 /** Tailles possibles du petit côté de l'image d'analyse, de la plus fine à la plus rapide. */
-export const ANALYSIS_LEVELS = [480, 400, 320, 256] as const;
+export const ANALYSIS_LEVELS = [480, 400, 320] as const;
 
 /** Taille de l'image d'analyse : petit côté ≈ `shortSide`, dimensions paires. */
 export function analysisSize(video: Size, shortSide: number): Size {

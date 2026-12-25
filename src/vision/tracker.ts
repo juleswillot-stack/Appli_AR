@@ -148,8 +148,11 @@ const shrink = (poly: readonly Vec2[], c: Vec2, k: number): Vec2[] =>
 
 const HALF = scaling(0.5);
 const DOUBLE = scaling(2);
-/** Homographie pleine résolution → même homographie entre images réduites de moitié. */
-const toHalf = (H: Mat3): Mat3 => multiply(multiply(HALF, H), DOUBLE);
+/**
+ * Petit côté de l'image de recalage. Il ne baisse pas avec la résolution d'analyse : sur une image
+ * plus petite, un petit gâteau n'accroche que par un bout et le reste des lignes part de travers.
+ */
+const WORK_SIDE = 240;
 
 export class PlateTracker {
   private ref: Reference | null = null;
@@ -157,6 +160,8 @@ export class PlateTracker {
   /** Dernière pose fiable (non lissée). */
   private pose: Mat3 | null = null;
   private poseSize = { w: 0, h: 0 };
+  /** Échelle de l'image de recalage par rapport à l'image d'analyse. */
+  private k = 0.5;
   private smooth: Mat3 | null = null;
   private lostFrames = 0;
   private frame = 0;
@@ -254,8 +259,10 @@ export class PlateTracker {
     this.frame++;
 
     return scoped((keep) => {
+      const wanted = WORK_SIDE / Math.min(w, h);
+      this.k = wanted > 0.9 ? 1 : Math.max(0.5, wanted);
       const half = keep(new cv.Mat());
-      cv.resize(gray, half, new cv.Size(w >> 1, h >> 1), 0, 0, cv.INTER_AREA);
+      cv.resize(gray, half, new cv.Size(Math.round(w * this.k), Math.round(h * this.k)), 0, 0, cv.INTER_AREA);
 
       let guess = this.pose;
       // Nouvelle taille d'analyse (résolution adaptative) : la pose suit le changement d'échelle.
@@ -339,6 +346,11 @@ export class PlateTracker {
     });
   }
 
+  /** Référence → image d'analyse, ramenée à : référence réduite de moitié → image de recalage. */
+  private toWork(H: Mat3): Mat3 {
+    return multiply(multiply(scaling(this.k), H), DOUBLE);
+  }
+
   /** Points de référence projetés par H et visibles dans l'image. */
   private project(H: Mat3, w: number, h: number, margin = 6): { src: Float32Array; dst: Float32Array; count: number } {
     const pts = this.ref!.points;
@@ -402,15 +414,16 @@ export class PlateTracker {
   /** Étape 2 : recalage fin sur la référence redessinée dans la pose estimée. */
   private align(half: Mat, start: Mat3, w: number, h: number): Estimate | null {
     const { cv, ref } = this;
+    const { k } = this;
     let H = start;
     let result: Estimate | null = null;
     for (let pass = 0; pass < 2; pass++) {
       const step = scoped((keep): { est: Estimate; shift: number } | null => {
-        const { src, dst, count } = this.project(H, w, h, 14);
+        const { src, dst, count } = this.project(H, w, h, 7 / k);
         if (count < 8) return null;
-        const mid = dst.map((v) => v / 2);
+        const mid = dst.map((v) => v * k);
         const box = this.region(mid, half.cols, half.rows, 14);
-        const m = multiply(translation(-box.x, -box.y), toHalf(H));
+        const m = multiply(translation(-box.x, -box.y), this.toWork(H));
         const M = keep(new cv.Mat(3, 3, cv.CV_64FC1));
         M.data64F.set(m);
         const view = keep(new cv.Mat());
@@ -438,9 +451,9 @@ export class PlateTracker {
           const dy = f1[i * 2 + 1]! - f0[i * 2 + 1]!;
           if (!st.data[i] || Math.hypot(dx, dy) > 12) continue;
           from.push(src[i * 2]!, src[i * 2 + 1]!);
-          to.push((f1[i * 2]! + box.x) * 2, (f1[i * 2 + 1]! + box.y) * 2);
+          to.push((f1[i * 2]! + box.x) / k, (f1[i * 2 + 1]! + box.y) / k);
         }
-        const est = this.ransac(from, to, 2.2);
+        const est = this.ransac(from, to, 1.1 / k);
         if (!est || !this.wellSpread(est.points, est.H)) return null;
         const c0 = apply(H, ref!.center);
         const c1 = apply(est.H, ref!.center);
@@ -450,7 +463,7 @@ export class PlateTracker {
       result = step.est;
       H = result.H;
       // Le premier passage suffit si l'estimation de départ était déjà bonne.
-      if (step.shift < 2.5) break;
+      if (step.shift * k < 1.25) break;
     }
     return result;
   }
@@ -486,7 +499,7 @@ export class PlateTracker {
   /** Étape 3 : part des cases du plat qui ressemblent à la référence. */
   private verify(half: Mat, H: Mat3): Match {
     const { cells } = this.ref!;
-    const m = toHalf(H);
+    const m = this.toWork(H);
     const data = half.data;
     const w = half.cols;
     const h = half.rows;

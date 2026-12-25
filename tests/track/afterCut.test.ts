@@ -113,12 +113,12 @@ interface Trial {
 }
 
 /** Coupe le plat de travers, le photographie, et compare la mesure de l'app à la vraie. */
-function trial(plate: Plate, parts: number, seed: number, o: { width: number; layout?: 'grid' | 'strips'; lost?: boolean; color?: [number, number, number]; pixels?: number }): Trial {
+function trial(plate: Plate, parts: number, seed: number, o: { width: number; layout?: 'grid' | 'strips'; lost?: boolean; quarterTurn?: boolean; top?: number; frame?: number; color?: [number, number, number]; pixels?: number }): Trial {
   const rand = rng(seed * 101 + parts);
   const shape = shapeOf(plate);
   const outline = shapeOutline(shape);
   const rotation = rand() * 6;
-  const plan = planCuts(shape, { parts, rotation, layout: o.layout ?? 'grid', quarterTurn: false });
+  const plan = planCuts(shape, { parts, rotation, layout: o.layout ?? 'grid', quarterTurn: o.quarterTurn ?? false });
   const wobble = (a: number): number => (rand() - 0.5) * 2 * a;
   let real: Cuts;
   if (plan.cuts.kind === 'radial') {
@@ -138,10 +138,10 @@ function trial(plate: Plate, parts: number, seed: number, o: { width: number; la
   const cm = unitToRectified(shape);
   const scene = new Scene({
     plate, frames: 60, noise: 3, relief: 0.3, gloss: 0.4, distortion: 0.01, seed,
-    width: o.pixels ?? 720, height: Math.round(((o.pixels ?? 720) * 16) / 9), pose: pose(seed), top: plate.kind === 'rect' ? cakeTexture(900, seed + 5) : pizzaTexture(900, seed + 1),
+    width: o.pixels ?? 720, height: Math.round(((o.pixels ?? 720) * 16) / 9), pose: pose(seed), top: plate.kind === 'rect' ? cakeTexture(900, o.top ?? seed + 5) : pizzaTexture(900, seed + 1),
     cuts: { lines: truth.lines.map((l) => ({ a: apply(cm, l.a), b: apply(cm, l.b) })), width: o.width, color: o.color },
   });
-  const f = Math.floor(rand() * 60);
+  const f = o.frame ?? Math.floor(rand() * 60);
   const m: Mat3 = multiply(scene.truth(f), cm);
   // Plat perdu puis retrouvé : le repère de l'app peut être tourné n'importe comment.
   const candidates = [plan.cuts];
@@ -202,5 +202,16 @@ describe('contrôle après coupe', () => {
     }
     console.log(`[contrôle] plat entier : ${sure} fausses coupes sur ${n}`);
     expect(sure / n).toBeLessThan(0.15);
+  });
+  it('gâteau entier en 13 bandes très étroites : aucune coupe annoncée', () => {
+    const seen = Array.from({ length: 28 }, (_, i) => {
+      const q = Math.floor(i / 7);
+      const k = i % 7;
+      return trial(CAKE, 13, 1 + q * 20 + k, {
+        width: 0, layout: 'strips', quarterTurn: true, top: 11, pixels: 480, frame: (k * 13 + q * 5) % 60,
+      }).sure;
+    });
+    console.log(`[contrôle] 13 bandes étroites : ${seen.filter((v) => v > 0).length} gâteaux entiers sur ${seen.length} avec de fausses coupes`);
+    expect(Math.max(...seen)).toBe(0);
   });
 });

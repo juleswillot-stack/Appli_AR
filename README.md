@@ -152,6 +152,10 @@ transparence », le verre devient opaque. Police du système, aucune police à t
 **Boutons courts, noms complets.** « Figer », « Enregistrer » et « Contour » s'affichent en court à côté d'une icône.
 VoiceOver lit « Figer l'image », « Enregistrer la photo » et « Corriger le contour ».
 
+**Téléphone qui ralentit.** L'image analysée passe de 480 à 400 puis 320 pixels, jamais moins, et le recalage garde
+toujours une image de 240 pixels. Plus bas, un petit gâteau n'accrochait que par un bout et ses lignes partaient de
+travers.
+
 **Un seul écran de réglage caché.** Le champ de vision (65° par défaut) se règle dans le mode debug.
 
 ## Limites connues
