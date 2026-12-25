@@ -1,0 +1,33 @@
+{
+  "name": "a-parts-egales",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PWA : filme une pizza ou un gâteau et affiche les lignes de découpe en parts égales, ancrées au plat.",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "assets": "node scripts/prepare-assets.mjs",
+    "predev": "npm run assets",
+    "dev": "vite --host",
+    "prebuild": "npm run assets",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "pretest": "npm run assets",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "pretest:e2e": "npm run build",
+    "test:e2e": "playwright test --trace off",
+    "iphone": "npm run build && node scripts/tunnel.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0",
+    "@opencvjs/web": "4.13.0-release.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
