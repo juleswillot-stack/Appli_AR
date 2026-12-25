@@ -6,6 +6,19 @@ Les lignes de coupe se posent sur le plat et y restent pendant que tu bouges et 
 Tout se passe dans le téléphone : aucun serveur, aucune image envoyée, et l'application marche sans
 connexion après la première ouverture.
 
+## Les outils
+
+Une fois les lignes posées, quatre boutons apparaissent sous le nombre de parts :
+
+- **Tailles.** Touche une part, puis choisis ×½, ×1, ×1,5 ou ×2. Les autres s'ajustent.
+- **Poids.** Saisis le poids total, et les kcal pour 100 g si tu veux. Chaque part affiche son poids.
+- **Garniture.** Touche une olive ou un pepperoni : l'application repère les morceaux semblables et tourne
+  les lignes pour les répartir au mieux. Touche un morceau oublié pour l'ajouter.
+- **Vérifier.** Après la coupe, l'application prend une photo, cherche les coupes et donne l'écart entre les
+  parts. Les coupes qu'elle ne voit pas sont en pointillés : pose-les au doigt, puis valide.
+
+Une pizza bosselée est reconnue toute seule (« Irrégulier » dans l'écran du contour, huit poignées).
+
 ## Essayer sur l'iPhone tout de suite
 
 La caméra d'un iPhone n'est accessible qu'en HTTPS. Une commande compile l'application et ouvre une
@@ -29,9 +42,9 @@ bouton « Copier le rapport ». Dans l'application installée, touche cinq fois 
 | Commande | Effet |
 | --- | --- |
 | `npm run dev` | version de développement sur le réseau local (caméra : seulement sur `localhost`) |
-| `npm test` | géométrie, parts égales et suivi sur vidéos synthétiques (environ 1 min 30) |
+| `npm test` | géométrie, parts égales et suivi sur vidéos synthétiques (environ 2 min) |
 | `npm run build` | version finale dans `dist/` |
-| `npm run test:e2e` | parcours complet dans Chromium et WebKit (environ 3 min) |
+| `npm run test:e2e` | parcours complet dans Chromium et WebKit (environ 4 min) |
 | `npm run iphone` | compile et ouvre l'adresse HTTPS temporaire |
 
 Il faut Node 22.12 ou plus récent. Pour `test:e2e`, installe une fois les navigateurs avec
@@ -65,8 +78,10 @@ d'un domaine ou dans un sous-dossier, chez n'importe quel hébergeur de fichiers
    proposé. Si rien n'est trouvé, une forme par défaut se place sous le doigt.
 2. **Perspective.** Les capteurs donnent la verticale, donc l'orientation de la table. L'image est
    redressée comme si le téléphone était pile au-dessus, et c'est là que les parts sont calculées.
-3. **Découpe.** Rond : N rayons à angles égaux. Rectangle : grille la plus carrée possible, ou bandes
-   parallèles au petit côté (obligatoires si N est premier). Les lignes sont ensuite reprojetées.
+3. **Découpe.** Rond ou irrégulier : N rayons partant du centre, placés pour que chaque part ait l'aire voulue
+   sur le contour réel. Rectangle : grille la plus carrée possible, ou bandes
+   parallèles au petit côté (obligatoires si N est premier), aux largeurs réglées selon les tailles. Les lignes
+   sont ensuite reprojetées.
 4. **Suivi.** Les détails du plat sont suivis d'une image à l'autre (Lucas-Kanade aller-retour, RANSAC),
    puis recalés sur l'image de départ : aucune dérive ne s'accumule. Avant d'afficher, le plat est
    comparé case par case à la référence. Si trop peu de cases concordent, les lignes disparaissent et
@@ -104,6 +119,14 @@ des parts égales. Le curseur sert aux plats ronds.
 **Niveau à bulle pendant la visée.** Vert jusqu'à 10°, orange jusqu'à 25°, rouge au-delà avec demande de se
 placer plus au-dessus.
 
+**« Irrégulier » n'est proposé que si c'est utile** : si l'ellipse donnait plus de 8 % d'écart entre les parts, et
+si le bord s'en éloigne à plusieurs endroits. Un seul creux est plutôt un bout de croûte oublié par le modèle.
+
+**Le contrôle préfère le doute à l'erreur.** Aucun chiffre ne s'affiche tant que toutes les coupes ne sont pas
+vues ou validées. L'écart est mesuré par rapport aux tailles choisies.
+
+**Garniture d'un gâteau rectangulaire :** seul le sens de la grille peut changer (deux possibilités).
+
 **Un seul écran de réglage caché.** Le champ de vision (65° par défaut) se règle dans le mode debug.
 
 ## Limites connues
@@ -112,7 +135,14 @@ placer plus au-dessus.
   décalage du centre, qui grandit avec l'angle. Dans la zone verte, l'écart entre parts reste d'environ 3 %
   (4 % dans le pire cas simulé). À 25°, il peut atteindre 4 à 7 %. Sans capteurs, il faut vraiment être à la verticale :
   8 % d'écart pour 5° d'inclinaison.
-- **Une pizza ovale ou bosselée** est découpée selon l'ellipse la plus proche.
+- **Vérifier : les vraies coupes sont souvent à poser au doigt.** Sur les images de synthèse, toutes sont trouvées et
+  l'écart est juste à 0,3 à 1,5 point près en moyenne (4,2 au pire). Mais sur trois vraies photos de pizzas coupées
+  (640 pixels), aucune n'a été confirmée : le fromage referme les coupes. En revanche, aucune fausse coupe n'a été
+  annoncée sur 11 vraies pizzas entières (286 traits essayés).
+- **Garniture : la couleur doit trancher.** Sur les images de synthèse, une touche trouve 49 à 76 % des morceaux, et
+  deux à quatre touches 99 % ou plus. Sur de vraies photos, olives et pepperoni sont en partie reconnus, le brocoli
+  et le poivron mal. Une garniture tassée d'un seul côté ne peut pas être répartie en tournant les lignes.
+- **Le poids suppose une épaisseur égale partout** : une croûte épaisse ou un creux le fausse.
 - **Plat très uni** (glaçage lisse, sucre glace) : le suivi est impossible, l'application propose de figer
   l'image.
 - **Parts qui s'écartent en coupant** : les lignes suivent l'ensemble, avec environ 1 % d'erreur pour 8 mm

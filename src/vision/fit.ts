@@ -6,6 +6,7 @@ import {
   centroid,
   clipConvex,
   dist,
+  invert,
   polygonArea,
   pointInPolygon,
   type Mat3,
@@ -320,6 +321,18 @@ export function unevenness(free: FreeShape, round: RoundShape): number {
   return Math.max(...worst);
 }
 
+/** Part du bord mesuré qui suit l'ellipse à 2 % près. */
+export function agreement(free: FreeShape, round: RoundShape): number {
+  const m = unitToRectified(free);
+  const back = invert(unitToRectified(round));
+  const fits = free.radii.filter((r, k) => {
+    const t = (k / free.radii.length) * 2 * Math.PI;
+    const p = apply(back, apply(m, { x: r * Math.cos(t), y: r * Math.sin(t) }));
+    return Math.abs(Math.hypot(p.x, p.y) - 1) < 0.02;
+  });
+  return fits.length / free.radii.length;
+}
+
 /** Intersection sur union de deux polygones convexes. */
 export function convexIou(a: readonly Vec2[], b: readonly Vec2[]): number {
   const out = clipConvex(a, b);
@@ -341,6 +354,11 @@ export interface FitResult {
 
 /** Au-delà, le vrai bord est proposé d'office. En dessous, l'ellipse est plus robuste. */
 const UNEVEN_LIMIT = 0.08;
+/**
+ * Au-delà, le plat est bien rond et l'écart vient d'un seul endroit : morceau de croûte oublié
+ * par le modèle, couvert ou doigt posé sur le bord. L'ellipse est alors la bonne réponse.
+ */
+const ROUND_AGREEMENT = 0.7;
 
 /** Ajuste rond ET rectangle dans le plan redressé, et propose le meilleur des deux. */
 export function fitShapes(
@@ -374,6 +392,6 @@ export function fitShapes(
   const uneven = free && round ? unevenness(free, round) : 0;
   let best: PlateKind = sRect > sRound ? 'rect' : 'round';
   // Bord franchement irrégulier : l'ellipse donnerait des parts visiblement inégales.
-  if (best === 'round' && free && uneven > UNEVEN_LIMIT && contour.solidity > 0.95) best = 'free';
+  if (best === 'round' && free && uneven > UNEVEN_LIMIT && contour.solidity > 0.95 && agreement(free, round!) < ROUND_AGREEMENT) best = 'free';
   return { round, rect, free, uneven, best, iou };
 }

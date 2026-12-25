@@ -936,9 +936,11 @@ export class App {
       spread < 0.06 ? 'Découpe presque parfaite.' : spread < 0.15 ? 'Belle découpe.' : spread < 0.3 ? 'Quelques jaloux à prévoir.' : 'La plus grosse part va être disputée !';
     $('check-text').textContent =
       doubts > 0
-        ? `Je ne vois pas bien ${doubts === 1 ? 'une coupe' : `${doubts} coupes`}. Pose les pointillés sur tes vraies coupes.`
+        ? `Je ne vois pas bien ${doubts === 1 ? 'une coupe' : `${doubts} coupes`}. Pose les pointillés sur tes vraies coupes, puis valide.`
         : `d’écart. ${verdict} Part ${big + 1} : ${percent(each[big]!)}, part ${small + 1} : ${percent(each[small]!)}.`;
-    $('check-share').toggleAttribute('disabled', doubts > 0);
+    $('check-share').textContent = doubts > 0 ? 'Valider les traits' : 'Partager';
+    $('check-share').className = `btn ${doubts > 0 ? 'primary' : 'ghost'}`;
+    $('check-done').className = `btn ${doubts > 0 ? 'ghost' : 'primary'}`;
   }
 
   /** Poignées des coupes : au bout de chaque trait, ramenées dans la partie visible de l'écran. */
@@ -1072,7 +1074,10 @@ export class App {
     });
     on('tool-check', () => this.startCheck());
     on('check-contour', () => this.setPhase('adjust'));
-    on('check-share', () => void this.shareCheck());
+    on('check-share', () => {
+      if (this.check?.sure.includes(false)) this.change(() => this.check!.sure.fill(true));
+      else void this.shareCheck();
+    });
     on('check-done', () => this.closeCheck());
     // Clavier ouvert : le panneau remonte juste au-dessus.
     const vv = window.visualViewport;

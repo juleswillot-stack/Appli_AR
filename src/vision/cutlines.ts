@@ -418,9 +418,10 @@ export function detectCuts(
   const coarse = picture(rgba, w, h, Math.max(1, Math.round(short / 320)));
   const fine = picture(rgba, w, h, Math.max(1, Math.floor(short / 720)));
   const plan = candidates[0]!;
-  // Aucune coupe nette : la découpe prévue est un meilleur point de départ qu'un trait au hasard.
+  // Un plat est coupé ou ne l'est pas : une ou deux « coupes » isolées sont du hasard (rangée
+  // d'amandes, bord de fraise). La découpe prévue est alors un meilleur point de départ.
   const orPlan = (d: CutDetection): CutDetection =>
-    d.sure.includes(true) ? { cuts: d.cuts, sure: d.sure } : { cuts: plan, sure: linesOf(plan, outline).map(() => false) };
+    d.sure.filter(Boolean).length * 2 >= d.sure.length ? { cuts: d.cuts, sure: d.sure } : { cuts: plan, sure: linesOf(plan, outline).map(() => false) };
   if (plan.kind === 'radial') return orPlan(detectRadial(coarse, fine, unitToImage, outline, plan, anyRotation));
   const results = candidates.flatMap((c) => (c.kind === 'grid' ? [detectGrid(coarse, fine, unitToImage, c)] : []));
   const { cuts, sure } = results.reduce((a, b) => (b.total > a.total ? b : a));

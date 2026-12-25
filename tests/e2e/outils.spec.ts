@@ -236,13 +236,17 @@ test('contrôle sans suivi ni coupe visible : l’app le dit, et le doigt suffit
   expect(s.check!.tracked).toBe(false);
   expect(s.check!.sure).toEqual(Array(8).fill(false));
   await expect(page.locator('#check-score')).toHaveText('?');
-  await expect(page.locator('#check-share')).toBeDisabled();
   await page.screenshot({ path: `${SHOTS}/outils-8-sans-coupe.png` });
-  for (const g of s.grips.filter((g) => g.id !== 'center')) await page.touchscreen.tap(g.pos.x, g.pos.y);
+  // Toucher un trait le confirme ; un bouton valide tous les autres.
+  const first = s.grips.find((g) => g.id !== 'center')!;
+  await page.touchscreen.tap(first.pos.x, first.pos.y);
+  expect((await state(page)).check!.sure.filter(Boolean)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Valider les traits' }).tap();
   s = await state(page);
   expect(s.check!.sure).toEqual(Array(8).fill(true));
   expect(s.check!.measure!.spread).toBeLessThan(0.01);
-  await expect(page.locator('#check-share')).toBeEnabled();
+  await expect(page.locator('#check-share')).toHaveText('Partager');
+  await expect(page.locator('#check-score')).toHaveText(/^\d+ %$/);
   await page.getByRole('button', { name: 'Terminé' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'live');
   expect(errors).toEqual([]);

@@ -6,7 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { SHOTS, pc } from './browser';
-import { anchorError, contourError, onScreen, record, referenceFrame, simulateSensors, state, waitForFrame } from './phone';
+import { anchorError, contourError, onScreen, realAreaSpread, record, referenceFrame, simulateSensors, state, waitForFrame } from './phone';
 import { FPS, scenes, stamp } from './scenes';
 import { encodePng } from '../synth/png';
 
@@ -30,6 +30,8 @@ test('iPhone 16 (WebKit) : chargement, autorisations, contour, lignes ancrées',
     return route.fulfill({ contentType: 'image/png', body: encodePng(stamp(scene.render(i), i)) });
   });
   await simulateSensors(page, scene);
+  // WebKit sous Linux annonce un angle de 90° en portrait ; un iPhone tenu droit annonce 0°.
+  await page.addInitScript(() => Object.defineProperty(ScreenOrientation.prototype, 'angle', { get: () => 0 }));
   await page.addInitScript(
     ({ COUNT, FPS }) => {
       const calls: string[] = [];
@@ -89,6 +91,8 @@ test('iPhone 16 (WebKit) : chargement, autorisations, contour, lignes ancrées',
   expect(s.plate!.kind).toBe('round');
   const contour = contourError(scene, refFrame, s.plate!.unitToReference, s.plate!.outline);
   expect(contour).toBeLessThan(0.02);
+  const areas = realAreaSpread(scene, refFrame, s.plate!.unitToReference, s.plan!);
+  expect(areas).toBeLessThan(0.03);
   expect(Math.abs(s.plate!.tilt! - scene.tilt(refFrame))).toBeLessThan(2.5);
   await page.screenshot({ path: `${SHOTS}/webkit-2-contour.png` });
 
@@ -101,7 +105,7 @@ test('iPhone 16 (WebKit) : chargement, autorisations, contour, lignes ancrées',
   const mean = e.reduce((a, b) => a + b, 0) / e.length;
   s = await state(page);
   console.log(
-    `[webkit] contour ${pc(contour)}, inclinaison ${s.plate!.tilt!.toFixed(1)}° (réelle ${scene.tilt(refFrame).toFixed(1)}°), ${samples.length} images en 6 s, erreur moyenne ${pc(mean)}, max ${pc(Math.max(...e))}, ` +
+    `[webkit] contour ${pc(contour)}, écart d'aire réel ${pc(areas)}, inclinaison ${s.plate!.tilt!.toFixed(1)}° (réelle ${scene.tilt(refFrame).toFixed(1)}°), ${samples.length} images en 6 s, erreur moyenne ${pc(mean)}, max ${pc(Math.max(...e))}, ` +
     `lignes affichées ${pc(shown.length / samples.length)}, capture ${s.timings.capture.toFixed(0)} ms, calcul ${s.timings.vision.toFixed(0)} ms, dessin ${s.timings.draw.toFixed(0)} ms, analyse ${s.shortSide} px`,
   );
   expect(shown.length / samples.length).toBeGreaterThan(0.95);

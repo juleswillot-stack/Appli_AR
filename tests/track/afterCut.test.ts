@@ -74,6 +74,27 @@ describe('contour irrégulier', () => {
   });
 });
 
+describe('rond ou irrégulier ?', () => {
+  it('un bout de croûte oublié par le modèle ne rend pas une pizza ronde « irrégulière »', () => {
+    for (const [from, to, depth] of [[2.8, 3.5, 0.91], [0.2, 1.1, 0.93], [4, 4.9, 0.88]] as const) {
+      const scene = new Scene({ plate: PIZZA, top: pizzaTexture(64), frames: 1, pose: pose(1) });
+      const [w, h] = [scene.width, scene.height];
+      const back = invert(scene.truth(0));
+      const mask = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const q = apply(back, { x, y });
+          const t = (Math.atan2(q.y, q.x) + 2 * Math.PI) % (2 * Math.PI);
+          mask[y * w + x] = Math.hypot(q.x, q.y) <= 15 * (t > from && t < to ? depth : 1) ? 255 : 0;
+        }
+      }
+      const touch = scene.pixel(0, { x: 0, y: 0 });
+      const rectify = rectification(intrinsics(w, h, 65), normalOf(scene, 0));
+      expect(fitShapes(cv, contourFromMask(cv, mask, w, h, touch)!, rectify, w, h, touch)!.best).toBe('round');
+    }
+  });
+});
+
 function normalOf(scene: Scene, i: number): { x: number; y: number; z: number } {
   // Verticale du monde vue par la caméra : direction des lignes de fuite du plan de la table.
   const H = multiply(invert(scene.K), scene.truth(i));
@@ -92,7 +113,7 @@ interface Trial {
 }
 
 /** Coupe le plat de travers, le photographie, et compare la mesure de l'app à la vraie. */
-function trial(plate: Plate, parts: number, seed: number, o: { width: number; layout?: 'grid' | 'strips'; lost?: boolean; color?: [number, number, number] }): Trial {
+function trial(plate: Plate, parts: number, seed: number, o: { width: number; layout?: 'grid' | 'strips'; lost?: boolean; color?: [number, number, number]; pixels?: number }): Trial {
   const rand = rng(seed * 101 + parts);
   const shape = shapeOf(plate);
   const outline = shapeOutline(shape);
@@ -117,7 +138,7 @@ function trial(plate: Plate, parts: number, seed: number, o: { width: number; la
   const cm = unitToRectified(shape);
   const scene = new Scene({
     plate, frames: 60, noise: 3, relief: 0.3, gloss: 0.4, distortion: 0.01, seed,
-    width: 720, height: 1280, pose: pose(seed), top: plate.kind === 'rect' ? cakeTexture(900, seed + 5) : pizzaTexture(900, seed + 1),
+    width: o.pixels ?? 720, height: Math.round(((o.pixels ?? 720) * 16) / 9), pose: pose(seed), top: plate.kind === 'rect' ? cakeTexture(900, seed + 5) : pizzaTexture(900, seed + 1),
     cuts: { lines: truth.lines.map((l) => ({ a: apply(cm, l.a), b: apply(cm, l.b) })), width: o.width, color: o.color },
   });
   const f = Math.floor(rand() * 60);
@@ -172,10 +193,12 @@ describe('contrôle après coupe', () => {
     ];
     for (const [plate, parts, lines, layout] of cases) {
       let here = 0;
-      for (const seed of [1, 2, 3, 4]) here += trial(plate, parts, seed, { width: 0, layout }).sure * lines;
-      console.log(`[contrôle] plat entier, ${parts} parts (${plate.kind}, ${layout}) : ${Math.round(here)} fausses coupes sur ${4 * lines}`);
+      for (const seed of [1, 2, 3, 4]) {
+        for (const pixels of [480, 720]) here += trial(plate, parts, seed, { width: 0, layout, pixels }).sure * lines;
+      }
+      console.log(`[contrôle] plat entier, ${parts} parts (${plate.kind}, ${layout}) : ${Math.round(here)} fausses coupes sur ${8 * lines}`);
       sure += here;
-      n += 4 * lines;
+      n += 8 * lines;
     }
     console.log(`[contrôle] plat entier : ${sure} fausses coupes sur ${n}`);
     expect(sure / n).toBeLessThan(0.15);
