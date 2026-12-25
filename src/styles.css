@@ -103,7 +103,7 @@ body {
   background: var(--nuit);
 }
 
-/* --- Accueil --- */
+/* --- Chargement --- */
 .screen,
 .panel {
   display: none;
@@ -215,8 +215,8 @@ button {
   line-height: 1.12;
 }
 .btn {
-  min-height: 52px;
-  padding: 8px 14px;
+  min-height: 48px;
+  padding: 6px 14px;
   border-radius: var(--radius);
 }
 .btn.big {
@@ -234,7 +234,7 @@ button {
   color: var(--clair);
 }
 .pill {
-  min-height: 50px;
+  min-height: 48px;
   padding: 4px 12px;
   border-radius: 25px;
   font-size: 0.82rem;
@@ -265,9 +265,8 @@ button {
   gap: 10px;
 }
 .sheet {
-  padding: 14px;
+  padding: 10px;
 }
-body[data-phase='aim'] #aim,
 body[data-phase='adjust'] #adjust,
 body[data-phase='live'] #cut,
 body[data-phase='frozen'] #cut,
@@ -285,13 +284,6 @@ body[data-tool='weight'] #cut {
 #weight {
   bottom: max(14px, var(--bottom), calc(var(--keyboard, 0px) + 10px));
 }
-#aim {
-  justify-content: start;
-}
-#aim .pill {
-  padding-inline: 22px;
-  font-size: 1rem;
-}
 .row {
   display: flex;
   gap: 10px;
@@ -304,38 +296,42 @@ body[data-tool='weight'] #cut {
 }
 .main {
   display: grid;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: 0;
+  padding: 4px 8px;
 }
 /* « Recommencer » est le plus long : il prend plus de place. */
 .actions {
   display: grid;
-  grid-template-columns: 0.78fr 1.04fr 1.22fr;
-  gap: 7px;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 6px;
 }
 .actions .pill {
   padding-inline: 4px;
-  font-size: clamp(0.72rem, 3.3vw, 0.82rem);
+  font-size: 0.8rem;
 }
 .actions .ic {
-  width: 19px;
-  height: 19px;
+  width: 17px;
+  height: 17px;
 }
 .tools {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 2px;
-  padding: 5px;
+  padding: 3px;
 }
 .chip {
   flex-direction: column;
-  gap: 5px;
-  min-height: 56px;
-  padding: 4px 2px;
+  gap: 3px;
+  min-height: 48px;
+  padding: 2px;
   border-radius: 27px;
   background: transparent;
   color: var(--clair);
-  font-size: 0.82rem;
+  font-size: 0.74rem;
+}
+.chip .ic {
+  width: 18px;
+  height: 18px;
 }
 .chip.on {
   background: var(--clair);
@@ -366,7 +362,7 @@ body[data-tool='weight'] #cut {
 .field input {
   width: 100%;
   min-width: 0;
-  height: 52px;
+  height: 48px;
   padding: 0 14px;
   border: 0;
   border-radius: 14px;
@@ -386,14 +382,14 @@ body[data-tool='weight'] #cut {
 .score {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 72px;
+  gap: 12px;
+  min-height: 56px;
 }
 .score b {
   flex: 0 0 auto;
-  min-width: 92px;
+  min-width: 80px;
   text-align: center;
-  font-size: 2.9rem;
+  font-size: 2.3rem;
   font-weight: 750;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
@@ -426,12 +422,19 @@ body[data-tool='weight'] #cut {
 .segmented button:disabled {
   opacity: 0.4;
 }
+/* 48 px : la plus petite taille facile à toucher du pouce. On réduit autour, jamais en dessous. */
 #cut .round {
-  width: 54px;
-  height: 54px;
+  width: 48px;
+  height: 48px;
+  font-size: 1.6rem;
 }
 #cut {
-  gap: 8px;
+  left: calc(var(--left) + 24px);
+  right: calc(var(--right) + 24px);
+  gap: 6px;
+}
+#cut .glass {
+  border-radius: 27px;
 }
 .sheet .segmented,
 .main .segmented {
@@ -453,9 +456,9 @@ body[data-tool='weight'] #cut {
   line-height: 1;
 }
 .small .round {
-  width: 52px;
-  height: 52px;
-  font-size: 2rem;
+  width: 48px;
+  height: 48px;
+  font-size: 1.7rem;
 }
 #part-name {
   color: var(--clair);
@@ -469,7 +472,7 @@ body[data-tool='weight'] #cut {
   color: var(--doux);
 }
 #count b {
-  font-size: 2.7rem;
+  font-size: 2rem;
   font-weight: 750;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -481,8 +484,8 @@ body[data-tool='weight'] #cut {
   align-items: center;
   gap: 14px;
   min-height: 48px;
-  padding: 0 4px;
-  font-size: 0.95rem;
+  padding: 0 6px;
+  font-size: 0.85rem;
   color: var(--doux);
 }
 input[type='range'] {
@@ -644,7 +647,7 @@ dialog img {
   position: fixed;
   left: calc(var(--left) + 16px);
   right: calc(var(--right) + 16px);
-  bottom: calc(max(14px, var(--bottom)) + 300px);
+  bottom: calc(max(14px, var(--bottom)) + 244px);
   margin-inline: auto;
   width: fit-content;
   max-width: 400px;
@@ -659,7 +662,7 @@ dialog img {
 
 /* Les commandes d'un plat rectangulaire prennent une ligne de plus. */
 body:has(#rect-row:not([hidden])) #toast {
-  bottom: calc(max(14px, var(--bottom)) + 358px);
+  bottom: calc(max(14px, var(--bottom)) + 292px);
 }
 
 /* --- Debug --- */
@@ -723,7 +726,7 @@ body:has(#rect-row:not([hidden])) #toast {
   .hero {
     height: 100%;
   }
-  .panel:not(#aim) {
+  .panel {
     left: auto;
     width: 340px;
     max-height: calc(100dvh - 28px);
@@ -731,10 +734,9 @@ body:has(#rect-row:not([hidden])) #toast {
   }
   /* Trois cartes séparées : un défilement couperait leur ombre. */
   #cut.panel {
+    left: auto;
+    right: calc(var(--right) + 14px);
     overflow: visible;
-  }
-  .actions .pill {
-    font-size: 0.74rem;
   }
   .hint {
     margin-inline: 0 auto;
@@ -743,9 +745,6 @@ body:has(#rect-row:not([hidden])) #toast {
   body[data-phase='aim'] .hint {
     max-width: 420px;
     margin-inline: auto;
-  }
-  #count b {
-    font-size: 2.3rem;
   }
   #toast,
   body:has(#rect-row:not([hidden])) #toast {

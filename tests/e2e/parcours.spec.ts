@@ -1,5 +1,5 @@
 /** Tout le parcours dans Chromium, avec une vidéo synthétique à la place de la caméra. */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { judge, openPhone, pc, SHOTS } from './browser';
 import {
@@ -10,29 +10,16 @@ import { HIDDEN_FROM, scenes } from './scenes';
 
 mkdirSync(SHOTS, { recursive: true });
 
-test('pizza : du démarrage à la photo', async ({}, info) => {
+test('pizza : du démarrage à l’image figée', async ({}, info) => {
   const scene = scenes.pizza();
   const { browser, page, errors, outside } = await openPhone('pizza', info.project.use);
   const shot = (n: string): Promise<Buffer> => page.screenshot({ path: `${SHOTS}/pizza-${n}.png` });
   await simulateSensors(page, scene);
-  // Feuille de partage du téléphone : on garde le fichier reçu.
-  await page.addInitScript(() => {
-    Object.assign(navigator, {
-      canShare: () => true,
-      share: async (d: ShareData) => {
-        const bytes = new Uint8Array(await d.files![0]!.arrayBuffer());
-        (window as unknown as { __shared: unknown }).__shared = { name: d.files![0]!.name, type: d.files![0]!.type, bytes: [...bytes] };
-      },
-    });
-  });
 
   await page.goto('./?debug=1');
-  await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
   await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
-  await page.waitForTimeout(1100); // fin de l'animation d'accueil
-  await shot('1-accueil');
-
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
+  await shot('1-chargement');
+  // Rien à toucher : la caméra s'ouvre toute seule.
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'aim');
   await expect(page.locator('#hint')).toContainText('touche-le');
   await waitForFrame(page, 4, 30);
@@ -138,12 +125,6 @@ test('pizza : du démarrage à la photo', async ({}, info) => {
   const frozenError = anchorError(scene, { frame: (await shownFrame(page))!, unitToVideo: s.unitToVideo! }, refFrame, s.plate!.unitToReference, s.plan!);
   console.log(`[e2e] pizza : image figée, erreur des lignes ${pc(frozenError)}`);
   expect(frozenError).toBeLessThan(0.01);
-  await page.getByRole('button', { name: 'Enregistrer la photo' }).tap();
-  await page.waitForFunction(() => (window as any).__shared, null, { timeout: 5000 });
-  const shared = await page.evaluate(() => (window as any).__shared as { name: string; type: string; bytes: number[] });
-  expect(shared.type).toBe('image/jpeg');
-  writeFileSync(`${SHOTS}/pizza-11-photo.jpg`, Buffer.from(shared.bytes));
-
   await page.getByRole('button', { name: 'Reprendre' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'live');
   await page.getByRole('button', { name: 'Recommencer' }).tap();

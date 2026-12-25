@@ -35,7 +35,7 @@ Cette commande utilise un tunnel Cloudflare gratuit et sans compte. L'adresse es
 publique tant que la commande tourne ; elle ne transporte que les fichiers de l'application.
 
 Avec `/?debug=1` à la fin de l'adresse, les mesures et les erreurs s'affichent à l'écran, avec un
-bouton « Copier le rapport ». Dans l'application installée, touche cinq fois le titre de l'accueil.
+bouton « Copier le rapport ». Dans l'application installée, touche cinq fois le nombre de parts.
 
 ## Commandes
 
@@ -55,7 +55,7 @@ Il faut Node 22.12 ou plus récent. Pour `test:e2e`, installe une fois les navig
 
 Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». **Ouvre une première fois l'icône avec
 une connexion** : iOS sépare la mémoire de Safari et celle de l'application installée, qui doit donc
-télécharger une fois ses 26 Mo. Quand l'accueil affiche « Prête, même sans connexion. », c'est bon.
+télécharger une fois ses 26 Mo. Quand la caméra s'ouvre, c'est bon.
 
 ## Mettre en ligne pour tout le monde (Cloudflare, gratuit)
 
@@ -153,8 +153,13 @@ vues ou validées. L'écart est mesuré par rapport aux tailles choisies.
 sur une nappe toute blanche, le texte des boutons garde un contraste d'au moins 4,5. Si l'iPhone est réglé sur « Réduire la
 transparence », le verre devient opaque. Police du système, aucune police à télécharger.
 
-**Boutons courts, noms complets.** « Figer », « Enregistrer » et « Contour » s'affichent en court à côté d'une icône.
-VoiceOver lit « Figer l'image », « Enregistrer la photo » et « Corriger le contour ».
+**Boutons courts, noms complets.** « Figer » et « Contour » s'affichent en court à côté d'une icône.
+VoiceOver lit « Figer l'image » et « Corriger le contour ».
+
+**Démarrage direct.** L'app charge, puis ouvre la caméra toute seule. L'iPhone ne donne l'inclinaison qu'après un
+geste : la question s'affiche donc à la première touche sur le plat.
+
+**Traits translucides.** Blanc à 50 %, 2,2 pixels, entre deux filets sombres : le plat reste visible sous le trait.
 
 **Téléphone qui ralentit.** L'image analysée passe de 480 à 400 puis 320 pixels, jamais moins, et le recalage garde
 toujours une image de 240 pixels. Plus bas, un petit gâteau n'accrochait que par un bout et ses lignes partaient de

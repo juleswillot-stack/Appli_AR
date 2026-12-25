@@ -101,6 +101,7 @@ export class App {
   private engine: Promise<Segmenter>;
   private engineProgress = 0;
   private opencvVersion = '…';
+  private visionReady = false;
 
   private stream: MediaStream | null = null;
   private cameraLabel = '';
@@ -158,8 +159,7 @@ export class App {
     this.resize();
     this.syncControls();
     this.engine = this.loadEngine();
-    // L'échec est affiché sur l'accueil et réessayé au démarrage.
-    this.engine.catch(() => undefined);
+    void this.start();
     if (this.debug) {
       setInterval(() => this.updateDebug(), 400);
       Object.assign(window, { __app: this.testHooks() });
@@ -178,11 +178,11 @@ export class App {
         label.textContent = ratio < 1 ? `Préparation… ${Math.round(ratio * 100)} %` : 'Démarrage du moteur…';
         $('engine-bar').style.transform = `scaleX(${ratio})`;
       });
-      const [{ version }, segmenter] = await Promise.all([
-        this.client.init(ASSETS.opencvLoader, files.opencvWasm),
-        Segmenter.create(ASSETS.mediapipeLoader, files.mediapipeWasm, files.model),
-      ]);
-      this.opencvVersion = version;
+      const detection = Segmenter.create(ASSETS.mediapipeLoader, files.mediapipeWasm, files.model);
+      detection.catch(() => undefined); // L'erreur est traitée plus bas, une fois OpenCV prêt.
+      this.opencvVersion = (await this.client.init(ASSETS.opencvLoader, files.opencvWasm)).version;
+      this.visionReady = true;
+      const segmenter = await detection;
       box.classList.add('ready');
       label.textContent = offline ? 'Prête, même sans connexion.' : 'Prête.';
       return segmenter;
@@ -190,7 +190,7 @@ export class App {
       reportError('moteur', e);
       box.classList.add('error');
       label.textContent = navigator.onLine
-        ? 'Le chargement a échoué. Touche « Démarrer » pour réessayer.'
+        ? 'Le chargement a échoué. Vérifie ta connexion, puis réessaie.'
         : 'Connecte-toi à Internet pour la première ouverture.';
       throw e;
     }
@@ -198,28 +198,44 @@ export class App {
 
   // ------------------------------------------------------------------ Démarrage
 
-  /** Appelée directement par le clic : les capteurs doivent être demandés en tout premier. */
-  private start(): void {
-    const sensors = this.sensor.request();
-    if ($('engine').classList.contains('error')) {
-      this.engine = this.loadEngine();
-      this.engine.catch(() => undefined);
+  /** Dès que tout est chargé, la caméra s'ouvre sans rien demander à toucher. */
+  private async start(): Promise<void> {
+    const retry = $('retry');
+    retry.hidden = true;
+    if ($('engine').classList.contains('error')) this.engine = this.loadEngine();
+    try {
+      await this.engine;
+    } catch {
+      // Sans détection, l'app reste utilisable : la forme se pose au doigt. Sans OpenCV, non.
+      if (!this.visionReady) {
+        retry.hidden = false;
+        return;
+      }
     }
-    const button = $<HTMLButtonElement>('start');
-    button.disabled = true;
-    void sensors
-      .catch(() => 'absents' as const)
-      .then(() => this.startCamera())
-      .then((ok) => {
-        if (ok) this.setPhase('aim');
-      })
-      .finally(() => (button.disabled = false));
+    void this.sensor.request();
+    if (await this.startCamera()) this.setPhase('aim');
+  }
+
+  /** Première touche sur iPhone : l'accès aux capteurs, puis le plat. */
+  private async touchPlate(p: Vec2): Promise<void> {
+    if (this.sensor.needsGesture) {
+      const t0 = performance.now();
+      await this.sensor.askInGesture();
+      if (this.phase !== 'aim') return;
+      // Une question s'est affichée : le téléphone a bougé, l'endroit touché n'est plus le bon.
+      if (performance.now() - t0 > 900) {
+        toast('Maintenant, touche ton plat');
+        return;
+      }
+    }
+    await this.detect(p);
   }
 
   private async startCamera(): Promise<boolean> {
     if (this.openingCamera) return false;
     this.openingCamera = true;
     try {
+      document.body.dataset.camera = 'ouverture';
       closeStream(this.stream);
       const { stream, label } = await openCamera();
       this.stream = stream;
@@ -231,6 +247,7 @@ export class App {
       return true;
     } catch (e) {
       reportError('caméra', e);
+      delete document.body.dataset.camera;
       const { title, text } = cameraErrorMessage(e);
       this.openingCamera = false;
       const choice = await ask({ title, text, main: 'Réessayer', other: 'Fermer' });
@@ -239,6 +256,7 @@ export class App {
       return false;
     } finally {
       this.openingCamera = false;
+      delete document.body.dataset.camera;
     }
   }
 
@@ -268,6 +286,7 @@ export class App {
     this.stream = null;
     this.video.srcObject = null;
     this.setPhase('home');
+    $('retry').hidden = false;
   }
 
   private setPhase(phase: Phase): void {
@@ -558,7 +577,7 @@ export class App {
     }
   }
 
-  // ------------------------------------------------------------------ Figer, photo
+  // ------------------------------------------------------------------ Figer, partager
 
   private freezeReference(): void {
     const { plate } = this;
@@ -590,17 +609,6 @@ export class App {
     }
   }
 
-  private async savePhoto(): Promise<void> {
-    const { plate } = this;
-    if (!plate) return;
-    const shown = this.phase === 'frozen' ? this.frozen : this.liveView();
-    if (!shown?.unitToVideo) {
-      toast('Reviens au-dessus du plat pour prendre la photo');
-      return;
-    }
-    await this.share(() => composePhoto(shown.frame, shown.video, shown.unitToVideo!, this.outline, this.plan(), { tags: this.weightTags() }));
-  }
-
   private async share(compose: () => Promise<File>): Promise<void> {
     let url = '';
     try {
@@ -626,7 +634,7 @@ export class App {
       }
     } catch (e) {
       reportError('photo', e);
-      toast('La photo n’a pas pu être enregistrée');
+      toast('La photo n’a pas pu être partagée');
     } finally {
       if (url) URL.revokeObjectURL(url);
     }
@@ -1252,13 +1260,12 @@ export class App {
       this.dragCut(e, p);
       return;
     }
-    if (e.type === 'pointerup' && this.phase !== 'adjust' && this.phase !== 'aim' && this.pointers.delete(e.pointerId)) {
+    if (e.type === 'pointerup' && this.phase !== 'adjust' && this.pointers.delete(e.pointerId)) {
       if (this.phase === 'toppings') void this.touchTopping(p);
       else if (this.tool !== 'none') this.touchPart(p);
     }
     if (this.phase !== 'adjust') {
-      if (e.type === 'pointerup' && this.phase === 'aim' && this.pointers.delete(e.pointerId)) void this.detect(p);
-      else if (e.type === 'pointerdown') this.pointers.set(e.pointerId, p);
+      if (e.type === 'pointerdown') this.pointers.set(e.pointerId, p);
       else if (e.type === 'pointercancel') this.pointers.delete(e.pointerId);
       return;
     }
@@ -1342,13 +1349,11 @@ export class App {
     const on = (id: string, fn: () => void): void => {
       $(id).onclick = fn;
     };
-    on('start', () => this.start());
-    on('aim-back', () => this.goHome());
+    on('retry', () => void this.start());
     on('adjust-restart', () => this.restart());
     on('validate', () => void this.validate());
     on('restart', () => this.restart());
     on('freeze', () => this.toggleFreeze());
-    on('photo', () => void this.savePhoto());
     on('less', () => this.change(() => this.setParts(this.parts - 1)));
     on('more', () => this.change(() => this.setParts(this.parts + 1)));
     this.bindTools(on);
@@ -1367,9 +1372,13 @@ export class App {
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) {
       this.view.addEventListener(type, (e) => this.onPointer(e));
     }
-    // Cinq touches sur le titre : active le mode debug dans l'app installée (pas d'adresse visible).
+    // « click » plutôt que « pointerup » : iOS n'ouvre sa question sur les capteurs que dans un vrai clic.
+    this.view.addEventListener('click', (e) => {
+      if (this.phase === 'aim') void this.touchPlate({ x: e.offsetX, y: e.offsetY });
+    });
+    // Cinq touches sur le nombre de parts : active le mode debug dans l'app installée (pas d'adresse visible).
     let taps = 0;
-    on('title', () => {
+    on('count', () => {
       if (++taps === 1) setTimeout(() => (taps = 0), 2500);
       if (taps >= 5) toggleDebug();
     });

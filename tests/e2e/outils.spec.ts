@@ -15,7 +15,6 @@ async function toAdjust(page: Page, scene: Scene, from: number, to: number): Pro
   await page.goto('./?debug=1');
   await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
   await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
   const seen = await waitForFrame(page, from, to);
   const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
   await page.touchscreen.tap(tap.x, tap.y);
@@ -117,6 +116,15 @@ test('pizza irrégulière : poids, contrôle, tailles, garnitures', async ({}, i
   await page.getByRole('button', { name: 'Partager' }).tap();
   await page.waitForFunction(() => (window as any).__shared, null, { timeout: 5000 });
   writeFileSync(`${SHOTS}/outils-4-partage.jpg`, Buffer.from(await page.evaluate(() => (window as any).__shared as number[])));
+
+  // Sans feuille de partage : aperçu puis téléchargement.
+  await page.evaluate(() => Object.assign(navigator, { canShare: undefined, share: undefined }));
+  await page.getByRole('button', { name: 'Partager' }).tap();
+  await expect(page.locator('#dialog')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.locator('#dialog-main').tap();
+  expect((await download).suggestedFilename()).toMatch(/\.jpg$/);
+  await expect(page.locator('#dialog')).toBeHidden();
 
   // Téléphone couché : le panneau passe à droite, les coupes restent accessibles.
   await page.setViewportSize({ width: 852, height: 393 });

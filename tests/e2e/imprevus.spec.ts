@@ -17,7 +17,6 @@ test('caméra refusée : message en français, puis nouvel essai', async ({}, in
       refusals-- > 0 ? Promise.reject(new DOMException('Permission denied', 'NotAllowedError')) : real(c);
   });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
   await expect(page.getByRole('heading', { name: 'Caméra refusée' })).toBeVisible();
   await expect(page.locator('#dialog-text')).toContainText('Réglages');
   await page.waitForTimeout(300);
@@ -34,7 +33,6 @@ test('trop incliné : l’application demande de se placer au-dessus', async ({}
   });
   await page.goto('./?debug=1');
   await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
   await expect(page.locator('#hint')).toContainText('Trop incliné');
   await expect(page.locator('#level')).toHaveAttribute('data-zone', 'bad');
   await page.touchscreen.tap(196, 420);
@@ -53,7 +51,6 @@ test('plat trop uni : prévenu, puis image figée avec ses lignes', async ({}, i
   await page.goto('./?debug=1');
   await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
   await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
   const seen = await waitForFrame(page, 2, 38);
   const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
   await page.touchscreen.tap(tap.x, tap.y);
@@ -86,7 +83,6 @@ test('détection impossible (pas de WebGL) : forme par défaut, suivi intact', a
   });
   await page.goto('./?debug=1');
   await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
   const seen = await waitForFrame(page, 5, 40);
   const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
   await page.touchscreen.tap(tap.x, tap.y);
@@ -105,7 +101,6 @@ test('rotation de l’écran, caméra coupée, mode debug', async ({}, info) => 
   await simulateSensors(page, scene);
   await page.goto('./?debug=1');
   await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
   const seen = await waitForFrame(page, 5, 40);
   const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
   await page.touchscreen.tap(tap.x, tap.y);
@@ -155,7 +150,8 @@ test('hors ligne, dans un sous-dossier comme sur GitHub Pages', async ({}, info)
   });
   await new Promise<void>((r) => server.listen(0, r));
   const url = `http://localhost:${(server.address() as AddressInfo).port}/Appli_AR/`;
-  const browser = await chromium.launch();
+  // L'app ouvre la caméra d'elle-même : il lui en faut une.
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const page = await (await browser.newContext(info.project.use)).newPage();
   await page.goto(url);
   await expect(page.locator('#engine-text')).toHaveText('Prête, même sans connexion.', { timeout: 30_000 });
@@ -207,7 +203,7 @@ test('nouvelle version : installée toute seule, jamais pendant une découpe', a
   await page.waitForTimeout(1000);
   expect(loads, 'un seul rechargement, pas de boucle').toBe(2);
 
-  // En pleine découpe, la version suivante attend le retour à l'accueil.
+  // En pleine découpe, la version suivante attend.
   await page.evaluate(() => (document.body.dataset.phase = 'live'));
   release = 3;
   const swapped = page.evaluate(
@@ -217,7 +213,11 @@ test('nouvelle version : installée toute seule, jamais pendant une découpe', a
   await swapped;
   await page.waitForTimeout(500);
   await expect(html).toHaveAttribute('data-release', '2');
-  await page.evaluate(() => (document.body.dataset.phase = 'home'));
+  // Ni pendant la visée, sous les yeux de l'utilisateur : seulement quand il quitte l'app ou y revient.
+  await page.evaluate(() => (document.body.dataset.phase = 'aim'));
+  await page.waitForTimeout(500);
+  await expect(html).toHaveAttribute('data-release', '2');
+  await wake();
   await expect(html).toHaveAttribute('data-release', '3', { timeout: 15_000 });
   await browser.close();
   await new Promise((r) => {

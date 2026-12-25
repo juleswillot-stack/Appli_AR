@@ -22,12 +22,23 @@ export class GravitySensor {
   source: 'orientation' | 'mouvement' | null = null;
   private down: Vec3 | null = null;
   private last = 0;
+  private asked = false;
   private lastOrientation = 0;
-  private listening = false;
+
+  /** Vrai si iOS attend encore un geste pour donner accès aux capteurs. */
+  get needsGesture(): boolean {
+    return this.status === 'refusés' && !this.asked;
+  }
+
+  /** À appeler en tout premier dans un clic, une seule fois : iOS affiche alors sa question. */
+  askInGesture(): Promise<SensorStatus> {
+    this.asked = true;
+    return this.request();
+  }
 
   /**
-   * iOS : `requestPermission()` doit partir directement du geste de l'utilisateur. Cette
-   * fonction l'appelle donc AVANT tout `await` ; il faut l'appeler en premier dans le clic.
+   * Au chargement, sans geste : suffit sur Android ; iOS refuse sans rien afficher.
+   * `requestPermission()` est appelé AVANT tout `await`, pour rester dans le geste quand il y en a un.
    */
   request(): Promise<SensorStatus> {
     const ask = (api: unknown): Promise<Answer> | null => {
@@ -53,26 +64,31 @@ export class GravitySensor {
     return this.status;
   }
 
+  private readonly onOrientation = (e: DeviceOrientationEvent): void => {
+    if (e.beta === null || e.gamma === null) return;
+    this.lastOrientation = performance.now();
+    this.update(downFromOrientation(e.beta, e.gamma), 45, 'orientation');
+  };
+
+  private readonly onMotion = (e: DeviceMotionEvent): void => {
+    // Secours : l'accéléromètre brut contient aussi les mouvements de la main.
+    if (performance.now() - this.lastOrientation < 500) return;
+    const a = e.accelerationIncludingGravity;
+    if (!a || a.x === null || a.y === null || a.z === null) return;
+    const v = { x: a.x, y: a.y, z: a.z };
+    if (Math.hypot(v.x, v.y, v.z) < 1) return;
+    // Même sens que la mesure précédente (iOS et Android ont des signes opposés).
+    const u = unit(v);
+    const s = this.down && u.x * this.down.x + u.y * this.down.y + u.z * this.down.z < 0 ? -1 : 1;
+    this.update({ x: u.x * s, y: u.y * s, z: u.z * s }, 350, 'mouvement');
+  };
+
+  /** Réabonnement complet : une écoute posée avant l'autorisation pourrait rester muette. */
   private listen(): void {
-    if (this.listening) return;
-    this.listening = true;
-    window.addEventListener('deviceorientation', (e) => {
-      if (e.beta === null || e.gamma === null) return;
-      this.lastOrientation = performance.now();
-      this.update(downFromOrientation(e.beta, e.gamma), 45, 'orientation');
-    });
-    window.addEventListener('devicemotion', (e) => {
-      // Secours : l'accéléromètre brut contient aussi les mouvements de la main.
-      if (performance.now() - this.lastOrientation < 500) return;
-      const a = e.accelerationIncludingGravity;
-      if (!a || a.x === null || a.y === null || a.z === null) return;
-      const v = { x: a.x, y: a.y, z: a.z };
-      if (Math.hypot(v.x, v.y, v.z) < 1) return;
-      // Même sens que la mesure précédente (iOS et Android ont des signes opposés).
-      const u = unit(v);
-      const s = this.down && u.x * this.down.x + u.y * this.down.y + u.z * this.down.z < 0 ? -1 : 1;
-      this.update({ x: u.x * s, y: u.y * s, z: u.z * s }, 350, 'mouvement');
-    });
+    window.removeEventListener('deviceorientation', this.onOrientation);
+    window.removeEventListener('devicemotion', this.onMotion);
+    window.addEventListener('deviceorientation', this.onOrientation);
+    window.addEventListener('devicemotion', this.onMotion);
   }
 
   /** Filtre passe-bas : `tau` est la constante de temps en ms. */

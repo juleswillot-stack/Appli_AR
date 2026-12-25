@@ -28,7 +28,6 @@
     <svg width="0" height="0" class="sprite" aria-hidden="true">
       <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
-      <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
       <symbol id="i-redo" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></symbol>
       <symbol id="i-sizes" viewBox="0 0 24 24"><path d="M21 12c.6 0 1-.4.9-1A10 10 0 0 0 13 2.1c-.6-.1-1 .3-1 .9v8a1 1 0 0 0 1 1z"/><path d="M21.2 15.9A10 10 0 1 1 8 2.8"/></symbol>
       <symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.9 1.5L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.9-2.5L19.4 9.5A2 2 0 0 0 17.5 8Z"/></symbol>
@@ -39,7 +38,7 @@
       <symbol id="i-outline" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="4" r="2" fill="currentColor"/><circle cx="20" cy="12" r="2" fill="currentColor"/></symbol>
     </svg>
 
-    <!-- Accueil -->
+    <!-- Chargement : la caméra s'ouvre ensuite toute seule -->
     <main id="home" class="screen">
       <svg class="hero" viewBox="0 0 400 400" role="img" aria-label="Pizza découpée en huit parts égales">
         <g id="hero-slices"></g>
@@ -50,11 +49,11 @@
           <p>Filme ta pizza ou ton gâteau. Les lignes de coupe se posent dessus.</p>
         </div>
         <div class="home-actions">
-          <button id="start" class="btn primary big">Démarrer</button>
           <div id="engine" class="engine" role="status">
             <span id="engine-text">Préparation…</span>
             <span class="bar"><i id="engine-bar"></i></span>
           </div>
+          <button id="retry" class="btn primary big" hidden>Réessayer</button>
           <p class="fine">Aucune image ne quitte ton téléphone.</p>
         </div>
       </div>
@@ -65,11 +64,6 @@
 
     <!-- Niveau à bulle -->
     <div id="level" hidden aria-hidden="true"><i></i></div>
-
-    <!-- Visée -->
-    <section id="aim" class="panel" aria-label="Visée">
-      <button id="aim-back" class="glass pill">Accueil</button>
-    </section>
 
     <!-- Correction du contour -->
     <section id="adjust" class="panel sheet glass" aria-label="Contour du plat">
@@ -112,7 +106,6 @@
       </div>
       <div class="actions">
         <button id="freeze" class="glass pill" aria-label="Figer l’image"><svg class="ic" aria-hidden="true"><use href="#i-pause" /></svg><span>Figer</span></button>
-        <button id="photo" class="glass pill" aria-label="Enregistrer la photo"><svg class="ic" aria-hidden="true"><use href="#i-save" /></svg><span>Enregistrer</span></button>
         <button id="restart" class="glass pill"><svg class="ic" aria-hidden="true"><use href="#i-redo" /></svg><span>Recommencer</span></button>
       </div>
     </section>

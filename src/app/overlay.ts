@@ -22,6 +22,35 @@ function stroke(ctx: Ctx, path: Path2D, width: number, px: number, color = LIGHT
   ctx.stroke(path);
 }
 
+/**
+ * Traits de coupe : blanc translucide, pour voir le plat dessous, entre deux filets sombres qui le
+ * détachent d'un fond clair. Rien de sombre sous le blanc : il ne ferait que cacher le plat.
+ */
+function strokeCuts(ctx: Ctx, lines: readonly (readonly [Vec2, Vec2])[], px: number): void {
+  const width = 2.2 * px;
+  const edge = 0.9 * px;
+  const light = new Path2D();
+  const rails = new Path2D();
+  for (const [p, q] of lines) {
+    const n = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const dx = (-(q.y - p.y) / n) * ((width + edge) / 2);
+    const dy = ((q.x - p.x) / n) * ((width + edge) / 2);
+    light.moveTo(p.x, p.y);
+    light.lineTo(q.x, q.y);
+    for (const s of [1, -1]) {
+      rails.moveTo(p.x + dx * s, p.y + dy * s);
+      rails.lineTo(q.x + dx * s, q.y + dy * s);
+    }
+  }
+  ctx.lineCap = 'butt';
+  ctx.lineWidth = edge;
+  ctx.strokeStyle = 'rgba(12, 10, 10, 0.5)';
+  ctx.stroke(rails);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+  ctx.stroke(light);
+}
+
 function polyline(points: readonly Vec2[], close: boolean): Path2D {
   const path = new Path2D();
   points.forEach((p, i) => (i === 0 ? path.moveTo(p.x, p.y) : path.lineTo(p.x, p.y)));
@@ -51,18 +80,23 @@ export function drawCuts(
     ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
     ctx.fill(polyline(picked.map((p) => apply(m, p)), true));
   }
-  stroke(ctx, polyline(edge, true), 2, px);
+  // Même transparence pour le tour du plat.
+  const closed = [...edge, edge[0]!];
+  strokeCuts(ctx, edge.map((p, i) => [p, closed[i + 1]!] as const), px * 0.8);
 
-  const cuts = new Path2D();
+  const cuts: [Vec2, Vec2][] = [];
   const doubtful = new Path2D();
   plan.lines.forEach(({ a, b }, i) => {
     const p = apply(m, a);
     const q = apply(m, b);
-    const path = style.doubtful?.[i] ? doubtful : cuts;
-    path.moveTo(p.x, p.y);
-    path.lineTo(q.x, q.y);
+    if (!style.doubtful?.[i]) {
+      cuts.push([p, q]);
+      return;
+    }
+    doubtful.moveTo(p.x, p.y);
+    doubtful.lineTo(q.x, q.y);
   });
-  stroke(ctx, cuts, 3, px);
+  strokeCuts(ctx, cuts, px);
   if (style.doubtful?.some(Boolean)) {
     ctx.setLineDash([9 * px, 9 * px]);
     stroke(ctx, doubtful, 3.4, px, ACCENT);

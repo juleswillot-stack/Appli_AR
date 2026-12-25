@@ -1,4 +1,4 @@
-/** Enregistrement de la photo : menu de partage de l'iPhone, sinon téléchargement. */
+/** Partage de la photo du contrôle : menu de partage de l'iPhone, sinon téléchargement. */
 import type { Size } from '../coords';
 import type { CutPlan } from '../geometry/cuts';
 import type { Mat3, Vec2 } from '../geometry/mat3';

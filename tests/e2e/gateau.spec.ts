@@ -1,4 +1,4 @@
-/** Gâteau rectangulaire dans Chromium : grille, bandes, quart de tour, photo sans partage. */
+/** Gâteau rectangulaire dans Chromium : grille, bandes, quart de tour, contrôle avant la coupe. */
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { apply } from '../../src/geometry/mat3';
@@ -16,7 +16,6 @@ test('gâteau : grille et bandes ancrées', async ({}, info) => {
   await page.goto('./?debug=1');
   await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
   await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
   const seen = await waitForFrame(page, 5, 40);
   // Toucher décentré : la détection ne doit pas en dépendre.
   const tap = onScreen(page, scene, scene.pixel(seen, { x: 5, y: -3 }));
@@ -68,6 +67,8 @@ test('gâteau : grille et bandes ancrées', async ({}, info) => {
   await expect(page.getByRole('radio', { name: 'Bandes' })).toHaveAttribute('aria-checked', 'true');
 
   // Contrôle en bandes, gâteau pas encore coupé : pas de faux résultat, les traits sont à poser.
+  await waitForFrame(page, 10, 60); // plat visible et sans main
+  await page.waitForFunction(() => (window as any).__app.state().track?.tracking);
   await page.getByRole('button', { name: 'Vérifier' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'check', { timeout: 10_000 });
   await expect(page.locator('#check-score')).toHaveText('?');
@@ -77,17 +78,6 @@ test('gâteau : grille et bandes ancrées', async ({}, info) => {
   expect(doubts).toBeGreaterThanOrEqual(11);
   await page.getByRole('button', { name: 'Terminé' }).tap();
   await page.waitForFunction(() => (window as any).__app.state().track?.tracking, null, { timeout: 10_000 });
-
-  // Sans feuille de partage : aperçu puis téléchargement.
-  await page.evaluate(() => Object.assign(navigator, { canShare: undefined, share: undefined }));
-  await waitForFrame(page, 10, 60);
-  await page.getByRole('button', { name: 'Enregistrer la photo' }).tap();
-  await expect(page.locator('#dialog')).toBeVisible();
-  await page.waitForTimeout(200);
-  await shot('5-photo');
-  const download = page.waitForEvent('download');
-  await page.locator('#dialog-main').tap();
-  expect((await download).suggestedFilename()).toMatch(/\.jpg$/);
 
   expect(errors).toEqual([]);
   expect(outside).toEqual([]);

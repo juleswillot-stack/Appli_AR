@@ -1,7 +1,7 @@
 /**
  * WebKit (moteur de Safari) au format iPhone 16. Ce n'est PAS le vrai Safari d'iOS : pas de
  * caméra réelle, pas de puce Apple. On vérifie que tout se charge, que l'autorisation des
- * capteurs est demandée directement dans le geste, et que le parcours va jusqu'aux lignes.
+ * capteurs est demandée dans le geste de la première touche, et que le parcours va jusqu'aux lignes.
  */
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -36,10 +36,17 @@ test('iPhone 16 (WebKit) : chargement, autorisations, contour, lignes ancrées',
     ({ COUNT, FPS }) => {
       const calls: string[] = [];
       Object.assign(window, { __calls: calls });
+      // Vraies touches seulement : Playwright compte aussi ses propres scripts comme des gestes.
+      let touched = -Infinity;
+      window.addEventListener('click', (e) => e.isTrusted && (touched = performance.now()), true);
+      // Comme sur iOS : aucune mesure d'inclinaison avant l'autorisation.
+      let granted = false;
+      window.addEventListener('deviceorientation', (e) => granted || e.stopImmediatePropagation(), true);
       // iOS : l'autorisation n'est accordée que pendant le geste de l'utilisateur.
       const permission = (name: string) => async () => {
-        const active = navigator.userActivation?.isActive ?? true;
+        const active = performance.now() - touched < 1000;
         calls.push(`${name}:${active ? 'geste' : 'hors geste'}`);
+        granted ||= active;
         return active ? 'granted' : Promise.reject(new DOMException('geste requis', 'NotAllowedError'));
       };
       Object.assign(DeviceOrientationEvent, { requestPermission: permission('orientation') });
@@ -71,20 +78,21 @@ test('iPhone 16 (WebKit) : chargement, autorisations, contour, lignes ancrées',
   );
 
   await page.goto('./?debug=1');
-  await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 40_000 });
   await page.locator('#debug').evaluate((e) => (e.style.visibility = 'hidden'));
-  await page.waitForTimeout(1100);
-  await page.screenshot({ path: `${SHOTS}/webkit-1-accueil.png` });
-  await page.getByRole('button', { name: 'Démarrer' }).tap();
+  await page.screenshot({ path: `${SHOTS}/webkit-1-chargement.png` });
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'aim', { timeout: 30_000 });
-  const calls = await page.evaluate(() => (window as any).__calls as string[]);
-  expect(calls[0]).toBe('orientation:geste');
-  expect(calls.at(-1)).toBe('caméra');
+  // Sans geste, iOS refuse les capteurs : la caméra s'ouvre quand même.
+  const calls = (): Promise<string[]> => page.evaluate(() => [...((window as any).__calls as string[])]);
+  expect(await calls()).toContain('caméra');
+  expect(await calls()).not.toContain('orientation:geste');
+  await page.waitForTimeout(800);
 
   const seen = await waitForFrame(page, 3, COUNT - 1);
   const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
   await page.touchscreen.tap(tap.x, tap.y);
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'adjust', { timeout: 30_000 });
+  // La première touche a demandé les capteurs dans le geste, et a suffi à repérer le plat.
+  expect(await calls()).toContain('orientation:geste');
   let s = await state(page);
   const refFrame = (await referenceFrame(page))!;
   expect(s.plate!.detected).toBe(true);
