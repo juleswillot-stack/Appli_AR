@@ -89,7 +89,9 @@ export interface CV {
     prev: Mat, next: Mat, prevPts: Mat, nextPts: Mat, status: Mat, err: Mat,
     win: CvSize, maxLevel: number, criteria: unknown, flags?: number, minEig?: number,
   ): void;
-  findHomography(src: Mat, dst: Mat, method: number, threshold: number, mask: Mat): Mat;
+  findHomography(
+    src: Mat, dst: Mat, method: number, threshold: number, mask: Mat, maxIters: number, confidence: number,
+  ): Mat;
   warpPerspective(
     src: Mat, dst: Mat, m: Mat, size: CvSize, flags: number, border: number,
   ): void;
