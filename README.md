@@ -138,7 +138,7 @@ devient la référence du suivi.
 **Rectangle : « Tourner 90° » au lieu du curseur.** Une grille tournée d'un angle quelconque ne donne pas
 des parts égales. Le curseur sert aux plats ronds.
 
-**Cadre pendant la visée.** Quatre coins autour du plat penchent comme le téléphone ; le milieu, où l'on touche, reste
+**Cadre pendant la visée.** Quatre petits coins au milieu de l'écran penchent comme le téléphone ; leur centre, où l'on touche, reste
 libre. Menthe jusqu'à 10° : le cadre se redresse d'un coup. Crème jusqu'à 25°, corail au-delà, avec demande de se placer
 plus au-dessus.
 

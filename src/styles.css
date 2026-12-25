@@ -548,14 +548,14 @@ input[type='range']::-webkit-slider-thumb {
 /* Fin et translucide : il guide sans cacher le plat. Les touches passent au travers. */
 #level {
   --teinte: #ffe3b0; /* crème : à redresser un peu */
-  --cote: min(76vw, 58vh, 320px);
+  --cote: min(48vw, 38vh, 200px);
   position: fixed;
   left: 50%;
   top: 50%;
   width: var(--cote);
   height: var(--cote);
   margin: calc(var(--cote) / -2) 0 0 calc(var(--cote) / -2);
-  perspective: 620px;
+  perspective: 400px;
   pointer-events: none;
   /* Ombre douce plutôt qu'un liseré noir : visible sur une nappe blanche sans durcir le trait. */
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.7)) drop-shadow(0 1px 5px rgb(0 0 0 / 0.4));
@@ -576,26 +576,26 @@ input[type='range']::-webkit-slider-thumb {
 #level i:nth-child(1) {
   left: 0;
   top: 0;
-  border-width: 5px 0 0 5px;
-  border-top-left-radius: 26px;
+  border-width: 4px 0 0 4px;
+  border-top-left-radius: 18px;
 }
 #level i:nth-child(2) {
   right: 0;
   top: 0;
-  border-width: 5px 5px 0 0;
-  border-top-right-radius: 26px;
+  border-width: 4px 4px 0 0;
+  border-top-right-radius: 18px;
 }
 #level i:nth-child(3) {
   right: 0;
   bottom: 0;
-  border-width: 0 5px 5px 0;
-  border-bottom-right-radius: 26px;
+  border-width: 0 4px 4px 0;
+  border-bottom-right-radius: 18px;
 }
 #level i:nth-child(4) {
   left: 0;
   bottom: 0;
-  border-width: 0 0 5px 5px;
-  border-bottom-left-radius: 26px;
+  border-width: 0 0 4px 4px;
+  border-bottom-left-radius: 18px;
 }
 #level[data-zone='good'] {
   --teinte: #a8f0cb; /* menthe */
