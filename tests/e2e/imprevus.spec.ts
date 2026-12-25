@@ -66,6 +66,9 @@ test('plat trop uni : prévenu, puis image figée avec ses lignes', async ({}, i
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'frozen');
   expect((await state(page)).unitToVideo).not.toBeNull();
   await page.screenshot({ path: `${SHOTS}/imprevu-plat-uni-fige.png` });
+  await page.getByRole('button', { name: 'Reprendre' }).tap();
+  await expect(page.locator('#hint')).toContainText('fige l’image');
+  expect((await state(page)).unitToVideo).toBeNull();
   expect(errors).toEqual([]);
   await browser.close();
 });

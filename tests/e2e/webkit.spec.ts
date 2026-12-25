@@ -102,7 +102,7 @@ test('iPhone 16 (WebKit) : chargement, autorisations, contour, lignes ancrées',
   s = await state(page);
   console.log(
     `[webkit] contour ${pc(contour)}, inclinaison ${s.plate!.tilt!.toFixed(1)}° (réelle ${scene.tilt(refFrame).toFixed(1)}°), ${samples.length} images en 6 s, erreur moyenne ${pc(mean)}, max ${pc(Math.max(...e))}, ` +
-    `lignes affichées ${pc(shown.length / samples.length)}, calcul ${s.timings.vision.toFixed(0)} ms, analyse ${s.shortSide} px`,
+    `lignes affichées ${pc(shown.length / samples.length)}, capture ${s.timings.capture.toFixed(0)} ms, calcul ${s.timings.vision.toFixed(0)} ms, dessin ${s.timings.draw.toFixed(0)} ms, analyse ${s.shortSide} px`,
   );
   expect(shown.length / samples.length).toBeGreaterThan(0.95);
   expect(mean).toBeLessThan(0.02);

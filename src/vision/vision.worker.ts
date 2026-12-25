@@ -28,9 +28,12 @@ function withGray<T>(cv: CV, image: ImagePayload, use: (gray: Mat) => T): T {
 async function handle(r: Request): Promise<Replies[keyof Replies]> {
   switch (r.type) {
     case 'init': {
-      const module = (await import(/* @vite-ignore */ r.loaderUrl)) as { default: OpenCvFactory };
-      cv = await initOpenCv(module.default, r.wasm);
-      tracker = new PlateTracker(cv);
+      // Nouvel essai après un échec de MediaPipe : OpenCV, lui, est peut-être déjà prêt.
+      if (!cv) {
+        const module = (await import(/* @vite-ignore */ r.loaderUrl)) as { default: OpenCvFactory };
+        cv = await initOpenCv(module.default, r.wasm);
+        tracker = new PlateTracker(cv);
+      }
       const version = /OpenCV (\d+\.\d+\.\d+)/.exec(cv.getBuildInformation())?.[1] ?? '?';
       return { version };
     }

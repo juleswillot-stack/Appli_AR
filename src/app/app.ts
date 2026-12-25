@@ -43,6 +43,8 @@ interface Plate {
   shapes: Record<PlateKind, PlateShape>;
   kind: PlateKind;
   detected: boolean;
+  /** Faux si le dessus est trop uni pour être suivi (connu après « Valider »). */
+  textured: boolean;
   hull: Vec2[] | null;
 }
 
@@ -191,7 +193,7 @@ export class App {
       const { title, text } = cameraErrorMessage(e);
       this.openingCamera = false;
       const choice = await ask({ title, text, main: 'Réessayer', other: 'Fermer' });
-      if (choice === 'main') return this.startCamera();
+      if (choice === 'main') return await this.startCamera();
       this.goHome();
       return false;
     } finally {
@@ -338,7 +340,9 @@ export class App {
     const now = performance.now();
     this.lostSince ||= now;
     // Les lignes disparaissent tout de suite ; le message attend un peu pour ne pas clignoter.
-    if (now - this.lostSince > 250) setHint('Reviens au-dessus du plat', true);
+    if (now - this.lostSince > 250) {
+      setHint(this.plate?.textured === false ? 'Plat trop uni pour être suivi : fige l’image' : 'Reviens au-dessus du plat', true);
+    }
   }
 
   private updateLevel(): void {
@@ -401,6 +405,7 @@ export class App {
       kind: 'round',
       shapes: { round: defaultShape('round', flat, radius), rect: defaultShape('rect', flat, radius) },
       detected: false,
+      textured: true,
       hull: null,
     };
 
@@ -462,6 +467,7 @@ export class App {
       const info = await this.client.lock({ rgba: plate.rgba.slice(0), w: plate.size.w, h: plate.size.h }, polygon);
       if (session !== this.session) return;
       this.track = null;
+      plate.textured = info.textured;
       if (!info.textured) {
         const choice = await ask({
           title: 'Plat trop uni pour être suivi',
@@ -861,6 +867,8 @@ export class App {
       if (taps >= 5) toggleDebug();
     });
 
+    // Safari ignore « user-scalable=no » : on bloque le zoom à deux doigts de la page.
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
     // Rotation, barre d'adresse qui se replie : on suit la taille réelle du canevas.
     new ResizeObserver(() => this.resize()).observe(this.view);
     document.addEventListener('visibilitychange', () => {
@@ -870,7 +878,7 @@ export class App {
     // iOS peut couper le flux sans prévenir (appel, autre application, verrouillage).
     setInterval(() => {
       const needsVideo = this.phase === 'aim' || this.phase === 'live';
-      if (!needsVideo || document.hidden) return;
+      if (!needsVideo || document.hidden || $<HTMLDialogElement>('dialog').open) return;
       const ended = this.stream?.getVideoTracks()[0]?.readyState === 'ended';
       if (ended || performance.now() - this.lastFrameAt > 2500) this.wakeUp(true);
     }, 1000);
