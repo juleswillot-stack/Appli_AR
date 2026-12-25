@@ -57,16 +57,20 @@ Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». **Ouvre une pr
 une connexion** : iOS sépare la mémoire de Safari et celle de l'application installée, qui doit donc
 télécharger une fois ses 26 Mo. Quand l'accueil affiche « Prête, même sans connexion. », c'est bon.
 
-## Mettre en ligne pour tout le monde (Cloudflare Pages, gratuit)
+## Mettre en ligne pour tout le monde (Cloudflare, gratuit)
 
-Le dépôt peut rester privé. Rien n'est en ligne tant que tu n'as pas cliqué sur « Save and Deploy ».
+Le dépôt peut rester privé. Dans le tableau de bord Cloudflare, ouvre le projet relié à ce dépôt, puis Settings › Build :
 
-1. Sur le tableau de bord Cloudflare : Workers & Pages › Create application › **Pages** › Connect to Git, puis
-   choisis ce dépôt.
-2. Réglages : Production branch `main`, Framework preset `None`, Build command `npm run build`, Build output
-   directory `dist`.
-3. **Save and Deploy**. L'adresse est `https://<nom du projet>.pages.dev`.
-4. Settings › Builds › Preview branch : **None**. Sans cela, chaque version d'essai a aussi son adresse publique.
+| Réglage | Valeur |
+| --- | --- |
+| Production branch | `main` |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Builds for non-production branches | désactivé |
+
+Le projet Cloudflare doit porter le même nom que `name` dans `wrangler.jsonc`. Son adresse est
+`https://<projet>.<compte>.workers.dev`. Avec un projet de type « Pages », choisis plutôt `dist` comme dossier de
+sortie, sans commande de déploiement ; l'adresse est alors `https://<projet>.pages.dev`.
 
 **Mises à jour.** Ce qui arrive sur `main` est publié tout seul : il faut donc passer les tests avant. Chez les
 utilisateurs, la nouvelle version se télécharge en arrière-plan à l'ouverture, puis s'affiche. Une découpe en cours
