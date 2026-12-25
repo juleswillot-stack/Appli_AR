@@ -52,8 +52,8 @@ function realSpread(shape: PlateShape, rectify: Mat3, edge: Vec2[], toImage: Mat
   const [x0, x1] = [Math.min(...box.map((p) => p.x)), Math.max(...box.map((p) => p.x))];
   const [y0, y1] = [Math.min(...box.map((p) => p.y)), Math.max(...box.map((p) => p.y))];
   const count = new Array<number>(8).fill(0);
-  const o = plan.lines[0]!.a;
-  const angles = plan.lines.map((l) => Math.atan2(l.b.y - o.y, l.b.x - o.x));
+  // Plat entamé : le premier angle est un bord déjà coupé, sans trait à tracer.
+  const { center: o, angles } = plan.cuts.kind === 'radial' ? plan.cuts : { center: { x: 0, y: 0 }, angles: [0] };
   const turned = angles.map((a) => (((a - angles[0]!) % TAU) + TAU) % TAU).sort((a, b) => a - b);
   for (let y = -15; y < 15; y += 0.12) {
     for (let x = -15; x < 15; x += 0.12) {

@@ -493,6 +493,12 @@ body[data-tool='weight'] #cut {
   font-size: 0.85rem;
   color: var(--doux);
 }
+#turn-label {
+  flex: none;
+}
+#turn[hidden] + #pattern {
+  margin-left: auto;
+}
 #pattern {
   flex: none;
   padding-inline: 12px;

@@ -151,6 +151,15 @@ plus au-dessus.
 **App installée sur iPhone, bande noire en bas.** iOS annonce parfois une page plus courte que l'écran, de la hauteur
 de la barre d'état. `fillScreen()` (`src/app/app.ts`) prolonge l'image jusqu'en bas. Simulé dans Chromium seulement.
 
+**Plat rond déjà entamé (camembert, gâteau) : coupes depuis la pointe.** Si le contour est un disque auquel il manque
+une part, les coupes partent de la pointe, d'un bord coupé à l'autre, sans rien compter dans le vide. Le bouton à côté
+passe en tranches, puis en étoile. Un demi-disque compte aussi comme entamé.
+
+**Le flanc d'un plat épais n'est pas du dessus.** Vu d'en haut, les côtés d'un fromage entamé se voient et le modèle
+les prend avec le reste. L'app cherche l'arête du dessus (`src/vision/top.ts`) et retire le flanc. Sur les fromages de
+synthèse (3 hauteurs, 3 tailles), l'écart entre 4 parts reste sous 3 %, contre jusqu'à 27 % flanc compris. Sur un plat
+plein, rien n'est retiré : la croûte d'une pizza ressemblerait à un flanc. Un couteau qui dépasse est retiré du contour.
+
 **« Irrégulier » est choisi tout seul quand c'est utile** : si l'ellipse donnait plus de 8 % d'écart entre les parts
 et si le bord s'en éloigne à plusieurs endroits, ou si une grille donnait plus de 20 % d'écart (triangle, cœur, L,
 trapèze). Un creux n'est pris pour une vraie forme que si le contour est symétrique : une main posée sur le bord ne
@@ -189,6 +198,8 @@ travers.
   l'écart est juste à 0,3 à 1,5 point près en moyenne (4,2 au pire). Mais sur trois vraies photos de pizzas coupées
   (640 pixels), aucune n'a été confirmée : le fromage referme les coupes. En revanche, aucune fausse coupe n'a été
   annoncée sur 11 vraies pizzas entières (286 traits essayés).
+- **Couteau posé en travers du plat.** Le modèle peut ne voir que le côté touché. Il vaut mieux l'enlever avant de
+  toucher le plat ; sinon, « Recommencer » et toucher l'autre côté, ou tirer les poignées.
 - **Garniture : la couleur doit trancher.** Sur les images de synthèse, une touche trouve 49 à 76 % des morceaux, et
   deux à quatre touches 99 % ou plus. Sur de vraies photos, olives et pepperoni sont en partie reconnus, le brocoli
   et le poivron mal. Une garniture tassée d'un seul côté ne peut pas être répartie en tournant les lignes.

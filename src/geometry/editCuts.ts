@@ -1,6 +1,6 @@
 /** Correction au doigt des coupes retrouvées : poignées et déplacements, en repère unité. */
-import { linesOf, sliceLines, type Cuts, type Segment } from './cuts';
-import { apply, invert, type Vec2 } from './mat3';
+import { linesOf, rayHit, sliceLines, type Cuts, type Segment } from './cuts';
+import { apply, invert, pointInPolygon, type Vec2 } from './mat3';
 
 /** Une extrémité de trait, ou le croisement de tous les rayons. */
 export type CutHandle = { line: number; end: 'a' | 'b' } | 'center';
@@ -22,30 +22,36 @@ export function moveCut(cuts: Cuts, outline: readonly Vec2[], handle: CutHandle,
   if (cuts.kind === 'radial') {
     const { center, angles } = cuts;
     if (handle === 'center') {
+      const open = cuts.end !== undefined;
+      if (open && !pointInPolygon(to, outline)) return cuts;
       const r = Math.hypot(to.x, to.y);
-      const k = r > 0.4 ? 0.4 / r : 1;
+      const k = r > 0.4 && !open ? 0.4 / r : 1;
       const c = { x: to.x * k, y: to.y * k };
       // Chaque trait garde son point sur le bord.
-      const ends = linesOf(cuts, outline).map(({ b }) => Math.atan2(b.y - c.y, b.x - c.x));
+      const ends = angles.map((t, i) => {
+        if (open && i === 0) return t;
+        const b = rayHit(outline, center, t);
+        return Math.atan2(b.y - c.y, b.x - c.x);
+      });
       let last = ends[0]!;
-      return {
-        kind: 'radial', center: c,
-        angles: ends.map((t, i) => {
+      const turned = ends.map((t, i) => {
           if (i === 0) return t;
           while (t <= last) t += TAU;
           last = t;
           return t;
-        }),
-      };
+        });
+      if (open && turned.at(-1)! >= cuts.end!) return cuts;
+      return { kind: 'radial', center: c, angles: turned, ...(open ? { end: cuts.end! } : {}) };
     }
-    const i = handle.line;
+    // Plat entamé : le premier angle est un bord déjà coupé, sans trait.
+    const i = handle.line + (cuts.end === undefined ? 0 : 1);
     const n = angles.length;
     const wanted = angles[i]! + near(Math.atan2(to.y - center.y, to.x - center.x) - angles[i]!);
     const before = i > 0 ? angles[i - 1]! : angles[n - 1]! - TAU;
-    const after = i + 1 < n ? angles[i + 1]! : angles[0]! + TAU;
+    const after = i + 1 < n ? angles[i + 1]! : (cuts.end ?? angles[0]! + TAU);
     const next = [...angles];
     next[i] = clamp(wanted, before + 0.05, after - 0.05);
-    return { kind: 'radial', center, angles: next };
+    return { ...cuts, angles: next };
   }
   if (handle === 'center') return cuts;
   // Tranches : même calcul que les colonnes d'une grille, dans leur propre carré.

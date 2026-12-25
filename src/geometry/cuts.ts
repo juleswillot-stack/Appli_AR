@@ -21,6 +21,11 @@ export interface RadialCuts {
   center: Vec2;
   /** Angles croissants ; la part i va de angles[i] à angles[i + 1]. */
   angles: number[];
+  /**
+   * Plat rond déjà entamé : angles[0] passe dans le vide juste avant le premier bord coupé, et `end`
+   * juste après le second. Aucun trait à ces deux endroits.
+   */
+  end?: number;
 }
 export interface GridCuts {
   kind: 'grid';
@@ -50,6 +55,8 @@ export interface CutOptions {
   parts: number;
   /** Rond ou irrégulier : rotation de la découpe, en radians. */
   rotation: number;
+  /** Irrégulier : toujours partir du milieu, même si le plat est entamé. */
+  middle?: boolean;
   /** Rond ou irrégulier : tranches en travers, tournées de cet angle (0 = perpendiculaires à la longueur). */
   slices?: number;
   /** Rectangle : grille a×b ou bandes parallèles. */
@@ -164,6 +171,99 @@ export function radialAngles(outline: readonly Vec2[], center: Vec2, weights: re
     angles.push(rotation + wrap(Math.atan2(p.y - center.y, p.x - center.x) - rotation));
   }
   return angles;
+}
+
+/** Pointe d'un plat rond entamé, et directions qui encadrent ce qu'il en reste. */
+export interface Opened {
+  apex: Vec2;
+  from: number;
+  end: number;
+}
+const opened = new WeakMap<readonly number[], Opened | null>();
+
+/**
+ * Camembert ou tarte dont il manque des parts, demi-pizza, grosse part : le bord est un arc de cercle
+ * autour d'une pointe, fermé par deux bords droits. On coupe alors depuis cette pointe.
+ */
+export function openedAt(shape: PlateShape): Opened | null {
+  if (shape.kind !== 'free') return null;
+  let known = opened.get(shape.radii);
+  if (known === undefined) opened.set(shape.radii, (known = findOpening(shapeOutline(shape))));
+  return known;
+}
+
+/** Coupes depuis la pointe : aire balayée d'un bord coupé à l'autre, sans rien compter dans le vide. */
+function tipAngles(outline: readonly Vec2[], { apex, from, end }: Opened, weights: readonly number[]): number[] {
+  const n = 480;
+  const start = from;
+  const step = (end - from) / n;
+  const area = Array.from({ length: n }, (_, i) => {
+    const p = rayHit(outline, apex, start + (i + 0.5) * step);
+    return (p.x - apex.x) ** 2 + (p.y - apex.y) ** 2;
+  });
+  const total = area.reduce((a, b) => a + b, 0);
+  const angles = [from];
+  let i = 0;
+  let before = 0;
+  let target = 0;
+  for (const w of weights.slice(0, -1)) {
+    target += w * total;
+    while (i < n - 1 && before + area[i]! < target) before += area[i++]!;
+    angles.push(start + (i + (target - before) / Math.max(1e-9, area[i]!)) * step);
+  }
+  return angles;
+}
+
+function findOpening(outline: readonly Vec2[]): Opened | null {
+  const n = outline.length;
+  let best: (Opened & { error: number }) | null = null;
+  for (let i = 0; i < n; i++) {
+    const p = outline[i]!;
+    // Juste à l'intérieur, pour voir tout le bord.
+    const apex = { x: p.x * 0.97, y: p.y * 0.97 };
+    const d = outline.map((q) => Math.hypot(q.x - apex.x, q.y - apex.y));
+    const R = [...d].sort((a, b) => a - b)[Math.floor(n * 0.7)]!;
+    const at = (k: number): number => (i + k) % n;
+    const on = (k: number): boolean => Math.abs(d[at(k)]! / R - 1) < 0.13;
+    // L'arc : du premier au dernier point à bonne distance, en faisant le tour depuis la pointe.
+    let a = 1;
+    let b = n - 1;
+    while (a < n && !on(a)) a++;
+    while (b > a && !on(b)) b--;
+    if (b - a < 8) continue;
+    let sweep = 0;
+    let error = 0;
+    let off = 0;
+    const dir = (k: number): number => Math.atan2(outline[at(k)]!.y - apex.y, outline[at(k)]!.x - apex.x);
+    for (let k = a; k <= b; k++) {
+      if (k > a) sweep += dir(k) - dir(k - 1) - TAU * Math.round((dir(k) - dir(k - 1)) / TAU);
+      error += (d[at(k)]! / R - 1) ** 2 / (b - a + 1);
+      if (!on(k)) off++;
+    }
+    if (off > (b - a) * 0.06 || sweep < 1.3 || sweep > 5.76) continue;
+    // Les deux bords coupés doivent être droits.
+    let bend = 0;
+    for (const [end, lo, hi] of [[a, 1, a], [b, b + 1, n]] as const) {
+      const t = dir(end);
+      const lean: number[] = [];
+      for (let k = lo; k < hi; k++) {
+        const q = outline[at(k)]!;
+        const off = ((q.x - apex.x) * Math.sin(t) - (q.y - apex.y) * Math.cos(t)) / R;
+        bend = Math.max(bend, Math.abs(off));
+        if (d[at(k)]! > 0.15 * R && d[at(k)]! < 0.5 * R) lean.push((Math.abs(off) * R) / d[at(k)]!);
+      }
+      // Tôt sur le bord, on doit déjà aller vers son bout : sinon ce n'est pas une pointe, mais un bord rond.
+      lean.sort((x, y) => x - y);
+      if ((lean[lean.length >> 1] ?? 1) > 0.3) bend = 1;
+    }
+    if (bend > 0.2) continue;
+    error = Math.sqrt(error) + 0.3 * bend;
+    if (!best || error < best.error) best = { apex, from: dir(a), end: dir(a) + sweep, error };
+  }
+  if (!best || best.error >= 0.12) return null;
+  // Limites prises dans le vide, un peu au-delà des bords coupés : chaque part garde tout son bord.
+  const slack = Math.min(0.25, (TAU - (best.end - best.from)) * 0.45);
+  return { apex: best.apex, from: best.from - slack, end: best.end + slack };
 }
 
 // ------------------------------------------------------------------ Coupes en rangées
@@ -357,7 +457,8 @@ export function piecesOf(cuts: Cuts, outline: readonly Vec2[]): Vec2[][] {
 /** Traits à dessiner : un par coup de couteau. */
 export function linesOf(cuts: Cuts, outline: readonly Vec2[]): Segment[] {
   if (cuts.kind === 'radial') {
-    return cuts.angles.map((t) => ({ a: cuts.center, b: rayHit(outline, cuts.center, t) }));
+    const cutting = cuts.end === undefined ? cuts.angles : cuts.angles.slice(1);
+    return cutting.map((t) => ({ a: cuts.center, b: rayHit(outline, cuts.center, t) }));
   }
   if (cuts.kind === 'slices') {
     return sliceLines(cuts, outline).map(({ a, b }) => ({ a: apply(cuts.box, a), b: apply(cuts.box, b) }));
@@ -382,7 +483,8 @@ export function describeCuts(cuts: Cuts, outline: readonly Vec2[]): CutPlan {
   const labels =
     cuts.kind === 'radial'
       ? cuts.angles.map((from, i) => {
-          const span = wrap(cuts.angles[(i + 1) % cuts.angles.length]! - from) || TAU;
+          const next = cuts.angles[i + 1] ?? cuts.end ?? cuts.angles[0]!;
+          const span = wrap(next - from) || TAU;
           const edge = rayHit(outline, cuts.center, from + span / 2);
           const r = labelRadius(span / TAU);
           return { x: cuts.center.x + (edge.x - cuts.center.x) * r, y: cuts.center.y + (edge.y - cuts.center.y) * r };
@@ -407,6 +509,11 @@ export function planCuts(shape: PlateShape, o: CutOptions): CutPlan {
   }
   if (o.slices !== undefined) return describeCuts(sliceCuts(shape, weights, o.slices), outline);
   if (shape.kind === 'free') {
+    const open = o.middle ? null : openedAt(shape);
+    if (open) {
+      const { apex, end } = open;
+      return describeCuts({ kind: 'radial', center: apex, angles: tipAngles(outline, open, weights), end }, outline);
+    }
     const center = centroid(outline);
     return describeCuts({ kind: 'radial', center, angles: radialAngles(outline, center, weights, o.rotation) }, outline);
   }

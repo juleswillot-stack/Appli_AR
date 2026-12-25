@@ -7,7 +7,7 @@ import {
 } from '../geometry/camera';
 import { balance, fairest, type Balance, type ToppingPoints } from '../geometry/balance';
 import {
-  LONG_RATIO, longAxis,
+  LONG_RATIO, longAxis, openedAt,
   clampParts, describeCuts, deviations, gridAvailable, MAX_PARTS, MIN_PARTS, normalizeWeights, planCuts, shares, splitWeight,
   type CutPlan, type Cuts,
 } from '../geometry/cuts';
@@ -493,7 +493,7 @@ export class App {
       if (session !== this.session) return;
       const mask = segmenter.segment(this.grabber.small, size, touch);
       if (mask) {
-        const { fit, hull } = await this.client.fit(mask.buffer, size.w, size.h, touch, rectify);
+        const { fit, hull } = await this.client.fit({ rgba: rgba.slice(0), w: size.w, h: size.h }, mask.buffer, touch, rectify);
         if (session !== this.session) return;
         this.plate.hull = hull;
         if (fit) {
@@ -698,7 +698,12 @@ export class App {
   /** Coupe en tranches : choix de l'utilisateur, sinon tout plat nettement plus long que large. */
   private get sliced(): boolean {
     if (!this.plate || this.plate.kind === 'rect') return false;
-    return this.slicing ?? longAxis(this.shape).ratio > LONG_RATIO;
+    return this.slicing ?? (longAxis(this.shape).ratio > LONG_RATIO && !openedAt(this.shape));
+  }
+
+  /** Plat rond entamé, coupé depuis sa pointe : il n'y a rien à faire pivoter. */
+  private get fromTip(): boolean {
+    return this.slicing === null && !!this.plate && !this.sliced && openedAt(this.shape) !== null;
   }
 
   private plan(turn = this.turn, quarterTurn = this.quarterTurn): CutPlan {
@@ -718,6 +723,7 @@ export class App {
       ...(this.sliced ? { slices: (turn * Math.PI) / 2 } : {}),
       layout: this.layout,
       quarterTurn,
+      middle: this.slicing !== null,
       weights: this.sizes,
     });
   }
@@ -875,7 +881,7 @@ export class App {
     if (!original || (this.phase !== 'live' && this.phase !== 'frozen')) return;
     const frozen = this.phase === 'frozen';
     const shown = frozen ? this.frozen! : this.liveView();
-    this.slicing = this.sliced;
+    if (this.sliced) this.slicing = true;
     this.check = { original, tracked: shown.unitToVideo !== null, cuts: null, sure: [], weights: this.weights };
     if (!shown.unitToVideo) {
       // Parts trop écartées pour le suivi : le contour est cherché à nouveau, au centre de l'écran.
@@ -1348,6 +1354,8 @@ export class App {
     $<HTMLButtonElement>('more').disabled = this.parts >= MAX_PARTS;
     $('turn-row').hidden = rect;
     $('rect-row').hidden = !rect;
+    $('turn').hidden = this.fromTip;
+    $('turn-label').textContent = this.fromTip ? 'Coupé depuis la pointe' : 'Pivoter';
     $('pattern').textContent = this.sliced ? 'En étoile' : 'En tranches';
     $('tool-sizes').classList.toggle('on', this.unequal);
     $('tool-weight').classList.toggle('on', this.grams > 0);

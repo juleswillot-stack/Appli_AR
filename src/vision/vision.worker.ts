@@ -3,6 +3,7 @@
 import { describeError, initOpenCv, scoped, type CV, type Mat, type OpenCvFactory } from './cv';
 import { detectCuts } from './cutlines';
 import { contourFromMask, fitShapes } from './fit';
+import { topSurface } from './top';
 import type { Answer, Envelope, ImagePayload, Replies, Request } from './protocol';
 import { findTopping } from './toppings';
 import { PlateTracker } from './tracker';
@@ -41,7 +42,8 @@ async function handle(r: Request): Promise<Replies[keyof Replies]> {
     }
     case 'fit': {
       const { cv } = ready();
-      const contour = contourFromMask(cv, new Uint8Array(r.mask), r.w, r.h, r.touch);
+      const seen = contourFromMask(cv, new Uint8Array(r.mask), r.w, r.h, r.touch);
+      const contour = seen && topSurface(cv, seen, new Uint8Array(r.rgba), r.w, r.h, r.touch, r.rectify);
       return {
         hull: contour?.hull ?? null,
         fit: contour ? fitShapes(cv, contour, r.rectify, r.w, r.h, r.touch) : null,

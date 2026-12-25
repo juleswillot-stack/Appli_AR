@@ -15,7 +15,7 @@ export interface ImagePayload {
 
 export type Request =
   | { type: 'init'; loaderUrl: string; wasm: ArrayBuffer }
-  | { type: 'fit'; mask: ArrayBuffer; w: number; h: number; touch: Vec2; rectify: Mat3 }
+  | ({ type: 'fit'; mask: ArrayBuffer; touch: Vec2; rectify: Mat3 } & ImagePayload)
   | ({ type: 'lock'; polygon: Vec2[] } & ImagePayload)
   | ({ type: 'track' } & ImagePayload)
   | ({

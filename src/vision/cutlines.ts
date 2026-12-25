@@ -424,6 +424,17 @@ export function detectCuts(
   // deux tiers. En dessous, la découpe prévue est un meilleur point de départ.
   const orPlan = (d: CutDetection): CutDetection =>
     d.sure.filter(Boolean).length * 3 >= d.sure.length * 2 ? { cuts: d.cuts, sure: d.sure } : { cuts: plan, sure: linesOf(plan, outline).map(() => false) };
+  if (plan.kind === 'radial' && plan.end !== undefined) {
+    // Plat entamé : les deux bords déjà coupés sont connus, seuls les traits entre eux sont cherchés.
+    const d = detectRadial(coarse, fine, unitToImage, outline, plan, false);
+    if (d.cuts.kind !== 'radial') return orPlan(d);
+    const { center, angles } = d.cuts;
+    const from = plan.angles[0]!;
+    const { end } = plan;
+    const all = [from, ...angles.slice(1).map((t) => t - TAU * Math.floor((t - from) / TAU))];
+    if (![...all.slice(1), end].every((t, i) => t > all[i]!)) return orPlan({ cuts: plan, sure: d.sure.slice(1).map(() => false) });
+    return orPlan({ cuts: { kind: 'radial', center, angles: all, end }, sure: d.sure.slice(1) });
+  }
   if (plan.kind === 'radial') return orPlan(detectRadial(coarse, fine, unitToImage, outline, plan, anyRotation));
   if (plan.kind === 'slices') {
     const d = detectGrid(coarse, fine, multiply(unitToImage, plan.box), { kind: 'grid', rows: [], cols: [plan.lines] });

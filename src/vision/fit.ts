@@ -21,7 +21,7 @@ import {
   type RectShape,
   type RoundShape,
 } from '../geometry/plate';
-import { deviations, piecesOf, rayHit } from '../geometry/cuts';
+import { deviations, openedAt, piecesOf, rayHit } from '../geometry/cuts';
 
 export interface MaskContour {
   /** Enveloppe convexe, en pixels de l'image d'analyse. */
@@ -38,7 +38,65 @@ export interface MaskContour {
  * Nettoie le masque et renvoie le contour contenant le point touché, ou `null` si la
  * segmentation est incohérente (trop petite, presque toute l'image, déchiquetée…).
  */
-export function contourFromMask(
+export function contourFromMask(cv: CV, mask: Uint8Array, w: number, h: number, touch: Vec2): MaskContour | null {
+  const found = readContour(cv, mask, w, h, touch);
+  if (!found || found.solidity > 0.94) return found;
+  const trimmed = withoutHandle(cv, found.edge, w, h);
+  return (trimmed && readContour(cv, trimmed, w, h, touch)) ?? found;
+}
+
+/**
+ * Couteau ou pelle posé sur le plat et détouré avec lui : une bande étroite et longue qui dépasse.
+ * `null` si rien ne dépasse ainsi. Les pointes d'une étoile, courtes ou larges, sont gardées.
+ */
+function withoutHandle(cv: CV, edge: readonly Vec2[], w: number, h: number): Uint8Array | null {
+  return scoped((keep) => {
+    const all = fill(edge, w, h);
+    const source = keep(new cv.Mat(h, w, cv.CV_8UC1));
+    source.data.set(all);
+    const size = Math.sqrt(polygonArea(edge));
+    const k = Math.round(size * 0.075) * 2 + 1;
+    const rest = keep(new cv.Mat());
+    cv.morphologyEx(source, rest, cv.MORPH_OPEN, keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(k, k))));
+    // Ce que le disque n'a pas pu couvrir : coins, pointes et bandes étroites.
+    rest.data.forEach((v, i) => (rest.data[i] = all[i]! && !v ? 255 : 0));
+    const parts = keep(new cv.MatVector());
+    cv.findContours(rest, parts, keep(new cv.Mat()), cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE);
+    let cut = false;
+    for (let i = 0; i < parts.size(); i++) {
+      const c = keep(parts.get(i));
+      const area = cv.contourArea(c);
+      if (area < 9) continue;
+      const box = cv.minAreaRect(c).size;
+      const long = Math.max(box.width, box.height);
+      if (long < size * 0.28 || area < long * size * 0.02) continue;
+      const d = c.data32S;
+      const band = fill(Array.from({ length: c.rows }, (_, n) => ({ x: d[n * 2]!, y: d[n * 2 + 1]! })), w, h);
+      band.forEach((v, n) => v && (all[n] = 0));
+      cut = true;
+    }
+    return cut ? all : null;
+  });
+}
+
+/** Remplit un polygone, ligne par ligne. */
+export function fill(poly: readonly Vec2[], w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const xs: number[] = [];
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length]!;
+      if (a.y > y !== b.y > y) xs.push(a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y));
+    });
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      out.fill(255, y * w + Math.max(0, Math.ceil(xs[k]!)), y * w + Math.min(w, Math.floor(xs[k + 1]!) + 1));
+    }
+  }
+  return out;
+}
+
+function readContour(
   cv: CV,
   mask: Uint8Array,
   w: number,
@@ -260,17 +318,17 @@ export function fitRect(cv: CV, pts: readonly Vec2[]): RectShape | null {
   return polygonArea(o) > 100 ? { kind: 'rect', corners: o } : null;
 }
 
-const FREE_SAMPLES = 120;
+const FREE_SAMPLES = 240;
 
 /**
- * Vrai bord du plat, dans le plan redressé : un rayon tous les 3°, à peine lissé. Là où le
+ * Vrai bord du plat, dans le plan redressé : un rayon tous les 1,5°, à peine lissé. Là où le
  * plat sort de l'image, le bord est complété par l'ellipse (ou par les rayons voisins).
  */
 export function fitFree(
   edge: readonly Vec2[], rectify: Mat3, round: RoundShape | null, w: number, h: number,
 ): FreeShape | null {
   if (edge.length < 24) return null;
-  const poly = resample(edge, 480);
+  const poly = resample(edge, 720);
   const flat = poly.map((p) => apply(rectify, p));
   const margin = Math.max(2, Math.min(w, h) * 0.006);
   const cut = poly.map((p) => p.x <= margin || p.y <= margin || p.x >= w - 1 - margin || p.y >= h - 1 - margin);
@@ -293,7 +351,9 @@ export function fitFree(
   });
   const soft = lengths.map((_, k) => {
     const at = (d: number): number => lengths[(k + d + FREE_SAMPLES) % FREE_SAMPLES]!;
-    return 0.4 * at(0) + 0.24 * (at(1) + at(-1)) + 0.06 * (at(2) + at(-2));
+    const mean = 0.4 * at(0) + 0.24 * (at(2) + at(-2)) + 0.06 * (at(4) + at(-4));
+    // Vrai coin (pointe d'un fromage, d'un triangle) : on ne l'arrondit pas.
+    return Math.abs(mean - at(0)) > 0.02 * at(0) ? at(0) : mean;
   });
   const R = soft.reduce((a, b) => a + b, 0) / FREE_SAMPLES;
   if (!(R > 4)) return null;
@@ -449,7 +509,7 @@ export function fitShapes(
   const margin = Math.max(2, Math.min(w, h) * 0.006);
   const whole = contour.edge.every((p) => p.x > margin && p.y > margin && p.x < w - 1 - margin && p.y < h - 1 - margin);
   // Un creux n'est cru que si le plat est entier dans l'image et symétrique.
-  const trusted = free !== null && (contour.solidity > 0.95 || (whole && asymmetry(free) < SYMMETRY_LIMIT));
+  const trusted = free !== null && (contour.solidity > 0.95 || (whole && (asymmetry(free) < SYMMETRY_LIMIT || openedAt(free) !== null)));
   if (iou < 0.8 || contour.solidity < 0.75) {
     if (!free || !whole || !trusted) return null;
     return { round, rect, free, uneven: 1, best: 'free', iou };
@@ -458,6 +518,8 @@ export function fitShapes(
   let best: PlateKind = sRect > sRound ? 'rect' : 'round';
   // Bord franchement irrégulier : l'ellipse donnerait des parts visiblement inégales.
   if (best === 'round' && free && uneven > UNEVEN_LIMIT && trusted && agreement(free, round!) < ROUND_AGREEMENT) best = 'free';
+  // Il manque des parts : on coupe ce qui reste, depuis la pointe.
+  if (free && whole && contour.solidity < 0.96 && openedAt(free)) best = 'free';
   if (best === 'rect' && free && whole && trusted) {
     const limit = rectify.every((v, i) => v === IDENTITY[i]) ? TAPER_LIMIT.blind : TAPER_LIMIT.sensors;
     if (taper(rect!) > limit || gridUnevenness(free, rect!) > GRID_LIMIT) best = 'free';

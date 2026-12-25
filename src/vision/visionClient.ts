@@ -41,8 +41,8 @@ export class VisionClient {
   init(loaderUrl: string, wasm: ArrayBuffer): Promise<{ version: string }> {
     return this.send<'init'>({ type: 'init', loaderUrl, wasm }, [wasm]);
   }
-  fit(mask: ArrayBuffer, w: number, h: number, touch: Vec2, rectify: Mat3): Promise<Replies['fit']> {
-    return this.send<'fit'>({ type: 'fit', mask, w, h, touch, rectify }, [mask]);
+  fit(image: ImagePayload, mask: ArrayBuffer, touch: Vec2, rectify: Mat3): Promise<Replies['fit']> {
+    return this.send<'fit'>({ type: 'fit', mask, touch, rectify, ...image }, [mask, image.rgba]);
   }
   lock(image: ImagePayload, polygon: Vec2[]): Promise<Replies['lock']> {
     return this.send<'lock'>({ type: 'lock', polygon, ...image }, [image.rgba]);
