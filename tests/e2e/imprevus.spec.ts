@@ -1,0 +1,122 @@
+/** Refus de la caméra, téléphone trop incliné, rotation, retour d'arrière-plan, hors ligne. */
+import { createServer } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { chromium, expect, test } from '@playwright/test';
+import { openPhone, SHOTS } from './browser';
+import { onScreen, simulateSensors, state, waitForFrame } from './phone';
+import { scenes } from './scenes';
+
+test('caméra refusée : message en français, puis nouvel essai', async ({}, info) => {
+  const { browser, page } = await openPhone('pizza', info.project.use);
+  await page.addInitScript(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    let refusals = 1;
+    navigator.mediaDevices.getUserMedia = (c) =>
+      refusals-- > 0 ? Promise.reject(new DOMException('Permission denied', 'NotAllowedError')) : real(c);
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Démarrer' }).tap();
+  await expect(page.getByRole('heading', { name: 'Caméra refusée' })).toBeVisible();
+  await expect(page.locator('#dialog-text')).toContainText('Réglages');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/imprevu-camera-refusee.png` });
+  await page.getByRole('button', { name: 'Réessayer' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-phase', 'aim');
+  await browser.close();
+});
+
+test('trop incliné : l’application demande de se placer au-dessus', async ({}, info) => {
+  const { browser, page } = await openPhone('pizza', info.project.use);
+  await page.addInitScript(() => {
+    setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 38, gamma: 4 })), 20);
+  });
+  await page.goto('./?debug=1');
+  await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Démarrer' }).tap();
+  await expect(page.locator('#hint')).toContainText('Trop incliné');
+  await expect(page.locator('#level')).toHaveAttribute('data-zone', 'bad');
+  await page.touchscreen.tap(196, 420);
+  await expect(page.getByRole('heading', { name: /Place-toi davantage/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/imprevu-trop-incline.png` });
+  await page.getByRole('button', { name: 'Reprendre la visée' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-phase', 'aim');
+  await browser.close();
+});
+
+test('rotation de l’écran, caméra coupée, mode debug', async ({}, info) => {
+  const scene = scenes.pizza();
+  const { browser, page, errors } = await openPhone('pizza', info.project.use);
+  await simulateSensors(page, scene);
+  await page.goto('./?debug=1');
+  await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Démarrer' }).tap();
+  const seen = await waitForFrame(page, 5, 40);
+  const tap = onScreen(page, scene, scene.pixel(seen, { x: 0, y: 0 }));
+  await page.touchscreen.tap(tap.x, tap.y);
+  await expect(page.locator('body')).toHaveAttribute('data-phase', 'adjust', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Valider' }).tap();
+  await page.waitForFunction(() => (window as any).__app.state().track?.tracking, null, { timeout: 5000 });
+  await page.waitForTimeout(600);
+  await expect(page.locator('#debug-lines')).toContainText('Images/s');
+  await expect(page.locator('#debug-lines')).toContainText('Inliers');
+  await page.screenshot({ path: `${SHOTS}/debug.png` });
+
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/paysage.png` });
+  expect((await state(page)).phase).toBe('live');
+  await page.setViewportSize({ width: 393, height: 852 });
+
+  // iOS coupe la caméra pendant un appel : elle doit revenir seule, et les lignes avec.
+  await page.evaluate(() => (document.querySelector('video')!.srcObject as MediaStream).getTracks().forEach((t) => t.stop()));
+  await page.waitForTimeout(500);
+  await page.waitForFunction(
+    () => (document.querySelector('video')!.srcObject as MediaStream).getVideoTracks()[0]?.readyState === 'live',
+    null, { timeout: 8000 },
+  );
+  await page.waitForFunction(() => (window as any).__app.state().track?.tracking, null, { timeout: 8000 });
+
+  // Le rapport contient tout ce qu'il faut pour un diagnostic à distance.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write', 'camera']);
+  await page.locator('#debug-copy').tap();
+  const report = await page.evaluate(() => navigator.clipboard.readText());
+  for (const word of ['Navigateur', 'Images/s', 'Inclinaison', 'Erreurs (0)']) expect(report).toContain(word);
+  expect(errors).toEqual([]);
+  await browser.close();
+});
+
+test('hors ligne, dans un sous-dossier comme sur GitHub Pages', async ({}, info) => {
+  const types: Record<string, string> = {
+    '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
+    '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
+  };
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url!, 'http://x').pathname);
+    let file = path.startsWith('/Appli_AR/') ? join('dist', path.slice(10)) : '';
+    if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
+    if (!file || !existsSync(file)) return void res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const url = `http://localhost:${(server.address() as AddressInfo).port}/Appli_AR/`;
+  const browser = await chromium.launch();
+  const page = await (await browser.newContext(info.project.use)).newPage();
+  await page.goto(url);
+  await expect(page.locator('#engine-text')).toHaveText('Prête, même sans connexion.', { timeout: 30_000 });
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  // Le serveur disparaît pour de bon.
+  server.closeAllConnections();
+  await new Promise((r) => server.close(r));
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${url}?debug=1`);
+  await expect(page.locator('#engine')).toHaveClass(/ready/, { timeout: 30_000 });
+  await expect(page.locator('#debug-errors')).toHaveText('');
+  expect(errors).toEqual([]);
+  await browser.close();
+});

@@ -36,6 +36,17 @@ const CELL_MATCH = 0.55;
 /** Part minimale de cases concordantes : suivi en cours / après une relocalisation. */
 const KEEP_CONFIDENCE = 0.3;
 const RELOCALIZE_CONFIDENCE = 0.42;
+/**
+ * Une main posée sur un petit gâteau cache la moitié des cases. On accepte alors moins de
+ * cases concordantes, à condition qu'elles soient réparties sur tout le plat. Mesuré sur les
+ * scènes de test : une pose sans rapport avec la vraie n'obtient jamais plus de 7 %.
+ */
+const KEEP_SPREAD_CONFIDENCE = 0.12;
+const RELOCALIZE_SPREAD_CONFIDENCE = 0.22;
+const MIN_GOOD_CELLS = 7;
+/** Images pendant lesquelles un plat tout juste perdu garde le seuil du suivi en cours. */
+const GRACE_FRAMES = 10;
+const MIN_CELL_SPREAD = 0.55;
 const ORB_PERIOD = 30;
 
 export interface ReferenceInfo {
@@ -89,6 +100,25 @@ interface Reference {
   cells: Cell[];
   keypoints: Float32Array;
   descriptors: Mat;
+}
+
+/** Résultat de la vérification d'une pose. */
+interface Match {
+  /** Part des cases visibles qui concordent. */
+  ratio: number;
+  /** Nombre de cases concordantes. */
+  good: number;
+  /** Étendue des cases concordantes, rapportée à celle des cases visibles. */
+  spread: number;
+}
+const NO_MATCH: Match = { ratio: 0, good: 0, spread: 0 };
+
+function accepted(m: Match, lost: boolean): boolean {
+  if (m.ratio >= (lost ? RELOCALIZE_CONFIDENCE : KEEP_CONFIDENCE)) return true;
+  return (
+    m.ratio >= (lost ? RELOCALIZE_SPREAD_CONFIDENCE : KEEP_SPREAD_CONFIDENCE) &&
+    m.good >= MIN_GOOD_CELLS && m.spread >= MIN_CELL_SPREAD
+  );
 }
 
 /** Remplit un polygone convexe à 255 dans une image en niveaux de gris. */
@@ -251,25 +281,31 @@ export class PlateTracker {
             if (this.plausible(flow.H, w, h, guess)) start = flow.H;
           }
         }
-        best = this.align(half, start, w, h);
+        const tryFrom = (from: Mat3): Estimate | null => {
+          const found = this.align(half, from, w, h);
+          return found && this.plausible(found.H, w, h, guess) ? found : null;
+        };
+        best = tryFrom(start);
+        // Une main qui bouge peut entraîner le flot : on repart alors de la pose précédente.
+        if (!best && start !== guess) best = tryFrom(guess);
         tracked = Math.max(tracked, best?.used ?? 0);
-        if (best && !this.plausible(best.H, w, h, guess)) best = null;
       }
 
-      let confidence = best ? this.verify(half, best.H) : 0;
-      const threshold = this.lostFrames > 0 ? RELOCALIZE_CONFIDENCE : KEEP_CONFIDENCE;
-      let ok = best !== null && confidence >= threshold;
+      const check = best ? this.verify(half, best.H) : NO_MATCH;
+      let confidence = check.ratio;
+      let ok = accepted(check, this.lostFrames > GRACE_FRAMES);
 
       // Recalage périodique sans a priori, ou recherche du plat s'il est perdu.
       if (!ok || this.frame % ORB_PERIOD === 0) {
-        const found = this.relocalize(half, w, h);
+        // Perdu : on alterne deux échelles. La pleine résolution retrouve un petit plat.
+        const fullSize = !ok && this.lostFrames % 2 === 1;
+        const found = this.relocalize(half, fullSize ? gray : half, w, h);
         if (found) {
           const score = this.verify(half, found.H);
-          const needed = ok ? confidence + 0.12 : RELOCALIZE_CONFIDENCE;
-          if (score >= needed) {
+          if (ok ? score.ratio >= confidence + 0.12 : accepted(score, true)) {
             relocalized = !ok;
             best = found;
-            confidence = score;
+            confidence = score.ratio;
             ok = true;
           }
         }
@@ -443,38 +479,20 @@ export class PlateTracker {
 
   /** Les points retenus doivent couvrir le plat : groupés dans un coin, H extrapole mal. */
   private wellSpread(points: Float32Array, H: Mat3): boolean {
-    const n = points.length / 2;
-    let mx = 0;
-    let my = 0;
-    for (let i = 0; i < n; i++) {
-      mx += points[i * 2]! / n;
-      my += points[i * 2 + 1]! / n;
-    }
-    let xx = 0;
-    let xy = 0;
-    let yy = 0;
-    for (let i = 0; i < n; i++) {
-      const dx = points[i * 2]! - mx;
-      const dy = points[i * 2 + 1]! - my;
-      xx += (dx * dx) / n;
-      xy += (dx * dy) / n;
-      yy += (dy * dy) / n;
-    }
-    const small = (xx + yy) / 2 - Math.sqrt(((xx - yy) / 2) ** 2 + xy * xy);
     const size = Math.sqrt(Math.abs(signedArea(this.ref!.polygon.map((p) => apply(H, p)))));
-    return Math.sqrt(Math.max(0, small)) > 0.07 * size;
+    return narrowWidth(points) > 0.07 * size;
   }
 
   /** Étape 3 : part des cases du plat qui ressemblent à la référence. */
-  private verify(half: Mat, H: Mat3): number {
+  private verify(half: Mat, H: Mat3): Match {
     const { cells } = this.ref!;
     const m = toHalf(H);
     const data = half.data;
     const w = half.cols;
     const h = half.rows;
     const n = CELL_SAMPLES * CELL_SAMPLES;
-    let seen = 0;
-    let good = 0;
+    const seen: number[] = [];
+    const good: number[] = [];
     for (const cell of cells) {
       let sum = 0;
       let sq = 0;
@@ -496,24 +514,28 @@ export class PlateTracker {
         dot += g * cell.ref[i]!;
       }
       if (out) continue;
-      seen++;
+      const mid = n >> 1;
+      seen.push(cell.xy[mid * 2]!, cell.xy[mid * 2 + 1]!);
       const variance = sq - (sum * sum) / n;
       // cell.ref est centré et normé : le produit scalaire donne directement la corrélation.
-      if (variance > 1e-3 && dot / Math.sqrt(variance) > CELL_MATCH) good++;
+      if (variance > 1e-3 && dot / Math.sqrt(variance) > CELL_MATCH) {
+        good.push(cell.xy[mid * 2]!, cell.xy[mid * 2 + 1]!);
+      }
     }
-    return seen >= Math.max(6, cells.length * 0.18) ? good / seen : 0;
+    if (seen.length / 2 < Math.max(6, cells.length * 0.18)) return NO_MATCH;
+    return { ratio: good.length / seen.length, good: good.length / 2, spread: narrowWidth(good) / Math.max(1e-6, narrowWidth(seen)) };
   }
 
   /** Recherche du plat sans a priori : ORB + RANSAC, puis recalage fin. */
-  private relocalize(half: Mat, w: number, h: number): Estimate | null {
+  private relocalize(half: Mat, source: Mat, w: number, h: number): Estimate | null {
     const { cv, ref } = this;
     if (ref!.descriptors.rows < 12) return null;
     const found = scoped((keep) => {
       const kps = keep(new cv.KeyPointVector());
       const desc = keep(new cv.Mat());
-      this.orbLive.detectAndCompute(half, this.none, kps, desc);
+      this.orbLive.detectAndCompute(source, this.none, kps, desc);
       if (desc.rows < 12) return null;
-      const live = keypointArray(kps, 2);
+      const live = keypointArray(kps, w / source.cols);
       const pairs = keep(new cv.DMatchVectorVector());
       this.matcher.knnMatch(desc, ref!.descriptors, pairs, 2);
       // Un même point de référence ne peut servir qu'une fois : on garde le plus proche.
@@ -616,6 +638,29 @@ export class PlateTracker {
       x, y, Math.min(w, Math.ceil(x1 + margin)) - x, Math.min(h, Math.ceil(y1 + margin)) - y,
     );
   }
+}
+
+/** Écart-type d'un nuage de points (x, y, x, y…) dans sa direction la plus étroite. */
+function narrowWidth(points: ArrayLike<number>): number {
+  const n = points.length / 2;
+  let mx = 0;
+  let my = 0;
+  for (let i = 0; i < n; i++) {
+    mx += points[i * 2]! / n;
+    my += points[i * 2 + 1]! / n;
+  }
+  let xx = 0;
+  let xy = 0;
+  let yy = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = points[i * 2]! - mx;
+    const dy = points[i * 2 + 1]! - my;
+    xx += (dx * dx) / n;
+    xy += (dx * dy) / n;
+    yy += (dy * dy) / n;
+  }
+  const small = (xx + yy) / 2 - Math.sqrt(((xx - yy) / 2) ** 2 + xy * xy);
+  return Math.sqrt(Math.max(0, small));
 }
 
 function bilinear(d: Uint8Array, w: number, x: number, y: number): number {

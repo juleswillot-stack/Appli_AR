@@ -291,6 +291,19 @@ export class Scene {
     return { x: cx + (p.x - cx) * f, y: cy + (p.y - cy) * f };
   }
 
+  /** Pixel réel de l'image i → point du dessus du plat, en cm. */
+  plate(i: number, p: Vec2): Vec2 {
+    const k = this.o.distortion ?? 0;
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    let q = p;
+    for (let it = 0; k && it < 8; it++) {
+      const f = 1 + k * (((q.x - cx) ** 2 + (q.y - cy) ** 2) / (cx * cx + cy * cy));
+      q = { x: cx + (p.x - cx) / f, y: cy + (p.y - cy) / f };
+    }
+    return apply(invert(this.truth(i)), q);
+  }
+
   /** Contour réel du dessus du plat, en cm. */
   outline(): Vec2[] {
     const p = this.o.plate;

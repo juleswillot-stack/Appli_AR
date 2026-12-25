@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>À parts égales</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="description" content="Filme une pizza ou un gâteau et coupe-le en parts vraiment égales." />
+    <meta name="theme-color" content="#1b1210" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Parts égales" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  </head>
+  <body data-phase="home">
+    <div id="stage" aria-hidden="true">
+      <video id="video" playsinline muted autoplay disablepictureinpicture></video>
+      <canvas id="view"></canvas>
+    </div>
+
+    <!-- Accueil -->
+    <main id="home" class="screen">
+      <svg class="hero" viewBox="0 0 400 400" role="img" aria-label="Pizza découpée en huit parts égales">
+        <g id="hero-slices"></g>
+      </svg>
+      <div class="home-text">
+        <h1 id="title">À parts égales</h1>
+        <p>Filme une pizza ou un gâteau : les lignes de coupe se posent dessus et y restent.</p>
+      </div>
+      <div class="home-actions">
+        <button id="start" class="btn primary big">Démarrer</button>
+        <div id="engine" class="engine" role="status">
+          <span id="engine-text">Préparation…</span>
+          <span class="bar"><i id="engine-bar"></i></span>
+        </div>
+        <p class="fine">Aucune image ne quitte ton téléphone.</p>
+      </div>
+    </main>
+
+    <!-- Consigne en haut de l'écran -->
+    <div id="hint" class="hint" role="status" aria-live="polite" hidden></div>
+
+    <!-- Niveau à bulle -->
+    <div id="level" hidden aria-hidden="true"><i></i></div>
+
+    <!-- Visée -->
+    <section id="aim" class="panel" aria-label="Visée">
+      <button id="aim-back" class="btn ghost">Accueil</button>
+    </section>
+
+    <!-- Correction du contour -->
+    <section id="adjust" class="panel sheet" aria-label="Contour du plat">
+      <div class="segmented" role="radiogroup" aria-label="Forme du plat">
+        <button id="kind-round" role="radio" aria-checked="true">Rond</button>
+        <button id="kind-rect" role="radio" aria-checked="false">Rectangle</button>
+      </div>
+      <div class="row">
+        <button id="adjust-restart" class="btn ghost">Recommencer</button>
+        <button id="validate" class="btn primary">Valider</button>
+      </div>
+    </section>
+
+    <!-- Découpe -->
+    <section id="cut" class="panel sheet" aria-label="Découpe">
+      <div class="stepper">
+        <button id="less" class="round" aria-label="Une part de moins">−</button>
+        <output id="count" aria-live="polite"><b>8</b> <span>parts</span></output>
+        <button id="more" class="round" aria-label="Une part de plus">+</button>
+      </div>
+      <label id="turn-row" class="turn">
+        <span>Pivoter</span>
+        <input id="turn" type="range" min="-100" max="100" value="0" step="1" aria-label="Faire pivoter la découpe" />
+      </label>
+      <div id="rect-row" class="row" hidden>
+        <div class="segmented" role="radiogroup" aria-label="Disposition des parts">
+          <button id="layout-grid" role="radio" aria-checked="true">Grille</button>
+          <button id="layout-strips" role="radio" aria-checked="false">Bandes</button>
+        </div>
+        <button id="quarter" class="btn ghost compact">Tourner 90°</button>
+      </div>
+      <div class="row actions">
+        <button id="freeze" class="btn ghost">Figer l’image</button>
+        <button id="photo" class="btn ghost">Enregistrer la photo</button>
+        <button id="restart" class="btn ghost">Recommencer</button>
+      </div>
+    </section>
+
+    <!-- Attente pendant la détection -->
+    <div id="spinner" hidden role="status"><i></i><span>Je cherche le contour…</span></div>
+
+    <!-- Messages qui demandent un choix -->
+    <dialog id="dialog">
+      <h2 id="dialog-title"></h2>
+      <p id="dialog-text"></p>
+      <img id="dialog-image" alt="Photo avec les lignes de coupe" hidden />
+      <div class="stack">
+        <button id="dialog-main" class="btn primary"></button>
+        <button id="dialog-other" class="btn ghost"></button>
+      </div>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <aside id="debug" hidden></aside>
+
+    <noscript>Cette application a besoin de JavaScript.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

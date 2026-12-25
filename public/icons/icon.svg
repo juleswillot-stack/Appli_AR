@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#1b1210"/>
+<g transform="translate(3.4 -8.3)"><path fill="#c98a45" d="M256 256L256.0 76.0A180 180 0 0 1 383.3 128.7Z"/><path fill="#d9482b" d="M256 256L256.0 96.0A160 160 0 0 1 369.1 142.9Z"/><path fill="#f2bf57" d="M256 256L256.0 105.0A151 151 0 0 1 362.8 149.2Z"/>
+<circle fill="#a92f1d" cx="286.2" cy="141.9" r="21"/>
+<circle fill="#a92f1d" cx="292.7" cy="191.7" r="14"/>
+</g>
+<g transform="translate(8.3 -3.4)"><path fill="#c98a45" d="M256 256L383.3 128.7A180 180 0 0 1 436.0 256.0Z"/><path fill="#d9482b" d="M256 256L369.1 142.9A160 160 0 0 1 416.0 256.0Z"/><path fill="#f2bf57" d="M256 256L362.8 149.2A151 151 0 0 1 407.0 256.0Z"/>
+<circle fill="#a92f1d" cx="355.4" cy="219.3" r="22"/>
+</g>
+<g transform="translate(8.3 3.4)"><path fill="#c98a45" d="M256 256L436.0 256.0A180 180 0 0 1 383.3 383.3Z"/><path fill="#d9482b" d="M256 256L416.0 256.0A160 160 0 0 1 369.1 369.1Z"/><path fill="#f2bf57" d="M256 256L407.0 256.0A151 151 0 0 1 362.8 362.8Z"/>
+<circle fill="#a92f1d" cx="370.1" cy="286.2" r="21"/>
+<circle fill="#a92f1d" cx="320.3" cy="292.7" r="14"/>
+</g>
+<g transform="translate(3.4 8.3)"><path fill="#c98a45" d="M256 256L383.3 383.3A180 180 0 0 1 256.0 436.0Z"/><path fill="#d9482b" d="M256 256L369.1 369.1A160 160 0 0 1 256.0 416.0Z"/><path fill="#f2bf57" d="M256 256L362.8 362.8A151 151 0 0 1 256.0 407.0Z"/>
+<circle fill="#a92f1d" cx="292.7" cy="355.4" r="22"/>
+</g>
+<g transform="translate(-3.4 8.3)"><path fill="#c98a45" d="M256 256L256.0 436.0A180 180 0 0 1 128.7 383.3Z"/><path fill="#d9482b" d="M256 256L256.0 416.0A160 160 0 0 1 142.9 369.1Z"/><path fill="#f2bf57" d="M256 256L256.0 407.0A151 151 0 0 1 149.2 362.8Z"/>
+<circle fill="#a92f1d" cx="225.8" cy="370.1" r="21"/>
+<circle fill="#a92f1d" cx="219.3" cy="320.3" r="14"/>
+</g>
+<g transform="translate(-8.3 3.4)"><path fill="#c98a45" d="M256 256L128.7 383.3A180 180 0 0 1 76.0 256.0Z"/><path fill="#d9482b" d="M256 256L142.9 369.1A160 160 0 0 1 96.0 256.0Z"/><path fill="#f2bf57" d="M256 256L149.2 362.8A151 151 0 0 1 105.0 256.0Z"/>
+<circle fill="#a92f1d" cx="156.6" cy="292.7" r="22"/>
+</g>
+<g transform="translate(-8.3 -3.4)"><path fill="#c98a45" d="M256 256L76.0 256.0A180 180 0 0 1 128.7 128.7Z"/><path fill="#d9482b" d="M256 256L96.0 256.0A160 160 0 0 1 142.9 142.9Z"/><path fill="#f2bf57" d="M256 256L105.0 256.0A151 151 0 0 1 149.2 149.2Z"/>
+<circle fill="#a92f1d" cx="141.9" cy="225.8" r="21"/>
+<circle fill="#a92f1d" cx="191.7" cy="219.3" r="14"/>
+</g>
+<g transform="translate(-3.4 -8.3)"><path fill="#c98a45" d="M256 256L128.7 128.7A180 180 0 0 1 256.0 76.0Z"/><path fill="#d9482b" d="M256 256L142.9 142.9A160 160 0 0 1 256.0 96.0Z"/><path fill="#f2bf57" d="M256 256L149.2 149.2A151 151 0 0 1 256.0 105.0Z"/>
+<circle fill="#a92f1d" cx="219.3" cy="156.6" r="22"/>
+</g>
+</svg>
