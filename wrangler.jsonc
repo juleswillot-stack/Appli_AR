@@ -1,6 +1,6 @@
 // Réglages de publication pour Cloudflare Workers. Uniquement des fichiers : aucun code ne tourne sur le serveur.
 {
-  "name": "a-parts-egales",
+  "name": "eqslices",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   // Pas d'adresse publique pour les versions d'essai.
