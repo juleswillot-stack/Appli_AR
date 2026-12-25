@@ -170,35 +170,57 @@ export function drawEditor(ctx: Ctx, m: Mat3, outline: readonly Vec2[], marks: r
 
 export function drawHandles(ctx: Ctx, marks: readonly HandleMark[], px: number): void {
   for (const { pos, icon, active } of marks) {
-    const r = (icon === 'edge' ? 13 : 19) * px * (active ? 1.25 : 1);
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, r, 0, 2 * Math.PI);
-    ctx.fillStyle = icon === 'edge' || active ? ACCENT : DARK;
-    ctx.fill();
-    ctx.lineWidth = 3 * px;
-    ctx.strokeStyle = icon === 'edge' ? DARK : LIGHT;
-    ctx.stroke();
-    if (icon === 'edge') continue;
-    const k = r * 0.52;
-    const h = r * 0.2;
+    if (icon === 'edge') {
+      disc(ctx, pos, 13 * px * (active ? 1.25 : 1), ACCENT, DARK, 3 * px);
+      continue;
+    }
+    // Pendant le geste, le doigt couvre le rond : il s'ouvre en viseur, plus large que le doigt, et
+    // laisse voir le point exact.
+    if (active && icon === 'move') {
+      disc(ctx, pos, 40 * px, 'rgba(255, 255, 255, 0.12)', DARK, 5 * px);
+      disc(ctx, pos, 40 * px, null, ACCENT, 2.5 * px);
+      const cross = new Path2D();
+      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        cross.moveTo(pos.x + x * 5 * px, pos.y + y * 5 * px);
+        cross.lineTo(pos.x + x * 40 * px, pos.y + y * 40 * px);
+      }
+      stroke(ctx, cross, 1.6, px, ACCENT);
+      continue;
+    }
+    const r = 24 * px;
+    disc(ctx, pos, r, 'rgba(20, 17, 18, 0.5)', active ? ACCENT : 'rgba(255, 255, 255, 0.9)', (active ? 4 : 2) * px);
     const arrows = new Path2D();
     // Quatre flèches droites (déplacer) ou une double flèche en diagonale (agrandir).
-    const dirs = icon === 'move' ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : [[0.72, 0.72], [-0.72, -0.72]];
-    for (const [dx, dy] of dirs as [number, number][]) {
-      const tip = { x: pos.x + dx * k, y: pos.y + dy * k };
-      arrows.moveTo(pos.x, pos.y);
+    const d = Math.SQRT1_2;
+    const dirs = icon === 'move' ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : [[d, d], [-d, -d]];
+    const [from, to, head] = icon === 'move' ? [0.2 * r, 0.64 * r, 0.17 * r] : [0, 0.52 * r, 0.26 * r];
+    for (const [x, y] of dirs as [number, number][]) {
+      const tip = { x: pos.x + x * to, y: pos.y + y * to };
+      arrows.moveTo(pos.x + x * from, pos.y + y * from);
       arrows.lineTo(tip.x, tip.y);
       for (const s of [1, -1]) {
         arrows.moveTo(tip.x, tip.y);
-        arrows.lineTo(tip.x - dx * h * 1.3 - dy * h * s, tip.y - dy * h * 1.3 + dx * h * s);
+        arrows.lineTo(tip.x - (x + y * s) * head, tip.y - (y - x * s) * head);
       }
     }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2.2 * px;
-    ctx.strokeStyle = active ? INK : LIGHT;
+    ctx.strokeStyle = LIGHT;
     ctx.stroke(arrows);
   }
+}
+
+function disc(ctx: Ctx, p: Vec2, r: number, fill: string | null, line: string, width: number): void {
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  ctx.lineWidth = width;
+  ctx.strokeStyle = line;
+  ctx.stroke();
 }
 
 /** Mode debug : contour brut de la segmentation et points suivis. */

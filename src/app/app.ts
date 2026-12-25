@@ -418,15 +418,18 @@ export class App {
     const tilt = tiltDeg(normal);
     const zone = tilt <= GOOD_TILT_DEG ? 'good' : tilt <= MAX_LOCK_TILT_DEG ? 'fair' : 'bad';
     level.dataset.zone = zone;
-    // La bulle monte vers le côté le plus haut, comme un vrai niveau.
-    const k = Math.min(1, tilt / 35) * 34;
+    // La bulle monte vers le côté le plus haut, comme un vrai niveau. Dans la zone verte, elle se cale
+    // au centre : inutile de chercher le zéro exact, qui tremble avec la main.
+    const k = zone === 'good' ? 0 : Math.min(1, 0.45 + ((tilt - GOOD_TILT_DEG) / 25) * 0.55) * 32;
     const n = Math.hypot(normal.x, normal.y) || 1;
     (level.firstElementChild as HTMLElement).style.transform =
       `translate(${(-normal.x / n) * k}px, ${(-normal.y / n) * k}px)`;
     setHint(
       zone === 'bad'
         ? 'Trop incliné : place-toi davantage au-dessus du plat'
-        : 'Place-toi au-dessus du plat et touche-le',
+        : zone === 'good'
+          ? 'C’est bon : touche ton plat'
+          : 'Place-toi au-dessus du plat et touche-le',
     );
   }
 
@@ -995,7 +998,8 @@ export class App {
       let best = 34;
       this.drag = null;
       for (const { id, pos } of this.cutGrips()) {
-        const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+        // Le centre s'attrape de plus loin : on peut le tirer par le côté, sans le cacher du doigt.
+        const d = Math.hypot(pos.x - p.x, pos.y - p.y) - (id === 'center' ? 16 : 0);
         if (d < best) {
           best = d;
           this.drag = { mode: 'cut', id, offset: { x: pos.x - p.x, y: pos.y - p.y } };
@@ -1183,7 +1187,7 @@ export class App {
     const move = apply(m, shapeCenter(this.shape));
     // Sous le centre, à l'intérieur de la forme : toujours visible et loin des bords.
     const ys = this.outlineOnScreen().map((p) => p.y);
-    return { move, scale: { x: move.x, y: move.y + Math.max(44, (Math.max(...ys) - move.y) * 0.5) } };
+    return { move, scale: { x: move.x, y: move.y + Math.max(56, (Math.max(...ys) - move.y) * 0.5) } };
   }
 
   private handleMarks(px: number): HandleMark[] {

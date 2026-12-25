@@ -138,11 +138,13 @@ devient la référence du suivi.
 **Rectangle : « Tourner 90° » au lieu du curseur.** Une grille tournée d'un angle quelconque ne donne pas
 des parts égales. Le curseur sert aux plats ronds.
 
-**Niveau à bulle pendant la visée.** Vert jusqu'à 10°, orange jusqu'à 25°, rouge au-delà avec demande de se
+**Niveau à bulle pendant la visée.** Vert jusqu'à 10° : la bulle se cale au centre et l'anneau se resserre. Orange jusqu'à 25°, rouge au-delà avec demande de se
 placer plus au-dessus.
 
-**« Irrégulier » n'est proposé que si c'est utile** : si l'ellipse donnait plus de 8 % d'écart entre les parts, et
-si le bord s'en éloigne à plusieurs endroits. Un seul creux est plutôt un bout de croûte oublié par le modèle.
+**« Irrégulier » est choisi tout seul quand c'est utile** : si l'ellipse donnait plus de 8 % d'écart entre les parts
+et si le bord s'en éloigne à plusieurs endroits, ou si une grille donnait plus de 20 % d'écart (triangle, cœur, L,
+trapèze). Un creux n'est pris pour une vraie forme que si le contour est symétrique : une main posée sur le bord ne
+l'est pas. Une forme dont le centre est vide (U, couronne ouverte) n'est pas reconnue.
 
 **Le contrôle préfère le doute à l'erreur.** Aucun chiffre ne s'affiche tant que toutes les coupes ne sont pas
 vues ou validées. L'écart est mesuré par rapport aux tailles choisies.

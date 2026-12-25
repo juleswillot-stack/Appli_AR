@@ -21,7 +21,7 @@ test('pizza : du démarrage à l’image figée', async ({}, info) => {
   await shot('1-chargement');
   // Rien à toucher : la caméra s'ouvre toute seule.
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'aim');
-  await expect(page.locator('#hint')).toContainText('touche-le');
+  await expect(page.locator('#hint')).toContainText('touche ton plat');
   await waitForFrame(page, 4, 30);
   await shot('2-visee');
 
@@ -62,12 +62,27 @@ test('pizza : du démarrage à l’image figée', async ({}, info) => {
   const restored = (await state(page)).plate!.unitToReference;
   expect(contourError(scene, refFrame, restored, s.plate!.outline)).toBeLessThan(0.02);
 
+  // Le rond du milieu déplace tout le contour, sans saut au premier contact, et revient à sa place.
+  const mid = onScreen(page, scene, apply(restored, { x: 0, y: 0 }));
+  await page.mouse.move(mid.x + 14, mid.y + 10);
+  await page.mouse.down();
+  expect((await state(page)).plate!.unitToReference).toEqual(restored);
+  await page.mouse.move(mid.x + 44, mid.y - 20);
+  await shot('5-centre');
+  const slid = onScreen(page, scene, apply((await state(page)).plate!.unitToReference, { x: 0, y: 0 }));
+  expect(Math.hypot(slid.x - mid.x - 30, slid.y - mid.y + 30)).toBeLessThan(4);
+  await page.mouse.move(mid.x + 14, mid.y + 10);
+  await page.mouse.up();
+  expect(contourError(scene, refFrame, (await state(page)).plate!.unitToReference, s.plate!.outline)).toBeLessThan(0.02);
+
   await page.getByRole('button', { name: 'Valider' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'live');
   await page.waitForFunction(() => (window as any).__app.state().track?.tracking, null, { timeout: 5000 });
 
   // Une boucle complète : la main passe, tout est caché une seconde, l'image revient.
   s = await state(page);
+  // Départ plat visible : sinon la disparition et le retour ne sont pas enregistrés en entier.
+  await waitForFrame(page, 10, 60);
   const samples = await record(page, 11_800);
   const r = judge('pizza', samples, refFrame, s.plate!.unitToReference, s.plan!);
   const speed = samples.length / ((samples.at(-1)!.t - samples[0]!.t) / 1000);

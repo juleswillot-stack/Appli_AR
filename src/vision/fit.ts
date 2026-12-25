@@ -6,6 +6,7 @@ import {
   centroid,
   clipConvex,
   dist,
+  IDENTITY,
   invert,
   polygonArea,
   pointInPolygon,
@@ -83,7 +84,7 @@ export function contourFromMask(
     const edge = Array.from({ length: contour.rows }, (_, i) => ({ x: e[i * 2]!, y: e[i * 2 + 1]! }));
     const areaRatio = bestArea / (w * h);
     const solidity = bestArea / Math.max(1, polygonArea(hull));
-    if (areaRatio < 0.01 || areaRatio > 0.93 || solidity < 0.75) return null;
+    if (areaRatio < 0.01 || areaRatio > 0.93 || solidity < 0.45) return null;
     return { hull, edge, areaRatio, solidity };
   });
 }
@@ -340,6 +341,53 @@ export function convexIou(a: readonly Vec2[], b: readonly Vec2[]): number {
   return inter / (polygonArea(a) + polygonArea(b) - inter);
 }
 
+/**
+ * Écart d'aire entre les cases d'une grille posée sur le vrai bord, dans le repère du rectangle :
+ * la perspective n'y compte pas. Le pire des découpages 4 × 2 et 2 × 4.
+ */
+export function gridUnevenness(free: FreeShape, rect: RectShape): number {
+  const back = invert(unitToRectified(rect));
+  const m = unitToRectified(free);
+  const edge = free.radii.map((r, k) => {
+    const t = (k / free.radii.length) * 2 * Math.PI;
+    return apply(back, apply(m, { x: r * Math.cos(t), y: r * Math.sin(t) }));
+  });
+  const side = (i: number, n: number): number => (i === 0 ? -1 : i === n ? 2 : i / n);
+  return Math.max(
+    ...([[4, 2], [2, 4]] as const).map(([cols, rows]) => {
+      const areas = Array.from({ length: 8 }, (_, k) => {
+        const i = k % cols;
+        const j = Math.floor(k / cols);
+        const cell = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([x, y]) => ({ x: side(x!, cols), y: side(y!, rows) }));
+        const inside = clipConvex(edge, cell);
+        return inside.length > 2 ? polygonArea(inside) : 0;
+      });
+      return ((Math.max(...areas) - Math.min(...areas)) * 8) / areas.reduce((a, b) => a + b, 0);
+    }),
+  );
+}
+
+/** Plus grand rapport entre deux côtés opposés (1 = vrai rectangle, 2 = trapèze marqué). */
+function taper({ corners }: RectShape): number {
+  const side = corners.map((p, i) => dist(p, corners[(i + 1) % 4]!));
+  return Math.max(...[0, 1].map((i) => Math.max(side[i]!, side[i + 2]!) / Math.max(1e-6, Math.min(side[i]!, side[i + 2]!))));
+}
+
+/**
+ * Défaut de symétrie du bord : écart moyen avec son reflet, en part du rayon, pour le meilleur axe.
+ * Un cœur, une étoile ou une fleur ont un axe ; un contour déformé par une main n'en a pas.
+ */
+export function asymmetry({ radii }: FreeShape): number {
+  const n = radii.length;
+  let best = Infinity;
+  for (let axis = 0; axis < n; axis++) {
+    let sum = 0;
+    for (let k = 0; k < n; k++) sum += Math.abs(radii[k]! - radii[(axis - k + n) % n]!);
+    best = Math.min(best, sum / n);
+  }
+  return best;
+}
+
 export interface FitResult {
   round: RoundShape | null;
   rect: RectShape | null;
@@ -359,6 +407,16 @@ const UNEVEN_LIMIT = 0.08;
  * par le modèle, couvert ou doigt posé sur le bord. L'ellipse est alors la bonne réponse.
  */
 const ROUND_AGREEMENT = 0.7;
+
+/** Au-delà, la grille ne convient plus : ce n'est pas un rectangle, même à coins très arrondis. */
+const GRID_LIMIT = 0.2;
+/**
+ * Côtés opposés trop différents : trapèze, triangle… Sans capteurs, la perspective suffit à
+ * donner un trapèze ; il en faut alors bien plus pour conclure.
+ */
+const TAPER_LIMIT = { sensors: 1.25, blind: 1.8 };
+/** En dessous, un creux est pris pour une vraie forme (cœur, étoile) et non pour une erreur. */
+const SYMMETRY_LIMIT = 0.03;
 
 /** Ajuste rond ET rectangle dans le plan redressé, et propose le meilleur des deux. */
 export function fitShapes(
@@ -387,11 +445,22 @@ export function fitShapes(
   const sRound = score(round);
   const sRect = score(rect);
   const iou = Math.max(sRound, sRect);
-  if (iou < 0.8) return null;
   const free = fitFree(contour.edge, rectify, round, w, h);
+  const margin = Math.max(2, Math.min(w, h) * 0.006);
+  const whole = contour.edge.every((p) => p.x > margin && p.y > margin && p.x < w - 1 - margin && p.y < h - 1 - margin);
+  // Un creux n'est cru que si le plat est entier dans l'image et symétrique.
+  const trusted = free !== null && (contour.solidity > 0.95 || (whole && asymmetry(free) < SYMMETRY_LIMIT));
+  if (iou < 0.8 || contour.solidity < 0.75) {
+    if (!free || !whole || !trusted) return null;
+    return { round, rect, free, uneven: 1, best: 'free', iou };
+  }
   const uneven = free && round ? unevenness(free, round) : 0;
   let best: PlateKind = sRect > sRound ? 'rect' : 'round';
   // Bord franchement irrégulier : l'ellipse donnerait des parts visiblement inégales.
-  if (best === 'round' && free && uneven > UNEVEN_LIMIT && contour.solidity > 0.95 && agreement(free, round!) < ROUND_AGREEMENT) best = 'free';
+  if (best === 'round' && free && uneven > UNEVEN_LIMIT && trusted && agreement(free, round!) < ROUND_AGREEMENT) best = 'free';
+  if (best === 'rect' && free && whole && trusted) {
+    const limit = rectify.every((v, i) => v === IDENTITY[i]) ? TAPER_LIMIT.blind : TAPER_LIMIT.sensors;
+    if (taper(rect!) > limit || gridUnevenness(free, rect!) > GRID_LIMIT) best = 'free';
+  }
   return { round, rect, free, uneven, best, iou };
 }
