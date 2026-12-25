@@ -113,18 +113,20 @@ interface Trial {
 }
 
 /** Coupe le plat de travers, le photographie, et compare la mesure de l'app à la vraie. */
-function trial(plate: Plate, parts: number, seed: number, o: { width: number; layout?: 'grid' | 'strips'; lost?: boolean; quarterTurn?: boolean; top?: number; frame?: number; color?: [number, number, number]; pixels?: number }): Trial {
+function trial(plate: Plate, parts: number, seed: number, o: { width: number; layout?: 'grid' | 'strips'; lost?: boolean; quarterTurn?: boolean; slices?: number; top?: number; frame?: number; color?: [number, number, number]; pixels?: number }): Trial {
   const rand = rng(seed * 101 + parts);
   const shape = shapeOf(plate);
   const outline = shapeOutline(shape);
   const rotation = rand() * 6;
-  const plan = planCuts(shape, { parts, rotation, layout: o.layout ?? 'grid', quarterTurn: o.quarterTurn ?? false });
+  const plan = planCuts(shape, { parts, rotation, layout: o.layout ?? 'grid', quarterTurn: o.quarterTurn ?? false, slices: o.slices });
   const wobble = (a: number): number => (rand() - 0.5) * 2 * a;
   let real: Cuts;
   if (plan.cuts.kind === 'radial') {
     const step = (2 * Math.PI) / parts;
     const c = plan.cuts.center;
     real = { kind: 'radial', center: { x: c.x + wobble(0.05), y: c.y + wobble(0.05) }, angles: plan.cuts.angles.map((t) => t + wobble(0.16 * step)) };
+  } else if (plan.cuts.kind === 'slices') {
+    real = { ...plan.cuts, lines: plan.cuts.lines.map(({ a, b }) => ({ a: { x: a.x + wobble(0.12 / parts), y: 0 }, b: { x: b.x + wobble(0.12 / parts), y: 1 } })) };
   } else {
     const nx = plan.cuts.cols[0]!.length + 1;
     const ny = plan.cuts.rows.length + 1;
@@ -165,6 +167,7 @@ const CASES: [string, Plate, number[], Parameters<typeof trial>[3]][] = [
   ['pizza sur assiette blanche', PIZZA, [6, 8], { width: 0.3, color: [226, 224, 218] }],
   ['pizza irrégulière', WONKY, [6, 8], { width: 0.3 }],
   ['pizza retrouvée dans un autre sens', PIZZA, [6, 8], { width: 0.3, lost: true }],
+  ['pizza en tranches', PIZZA, [4, 6, 8], { width: 0.3, slices: 0.2 }],
   ['gâteau en grille', CAKE, [6, 8, 12], { width: 0.3 }],
   ['gâteau en bandes', CAKE, [5, 8, 12], { width: 0.3, layout: 'strips' }],
 ];

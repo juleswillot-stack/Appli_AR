@@ -7,6 +7,7 @@ import {
 } from '../geometry/camera';
 import { balance, fairest, type Balance, type ToppingPoints } from '../geometry/balance';
 import {
+  LONG_RATIO, longAxis,
   clampParts, describeCuts, deviations, gridAvailable, MAX_PARTS, MIN_PARTS, normalizeWeights, planCuts, shares, splitWeight,
   type CutPlan, type Cuts,
 } from '../geometry/cuts';
@@ -137,6 +138,8 @@ export class App {
   private turn = 0;
   private layout: 'grid' | 'strips' = 'grid';
   private quarterTurn = false;
+  /** Rond ou irrégulier : en étoile ou en tranches. `null` : selon la forme du plat. */
+  private slicing: boolean | null = null;
   private fov = DEFAULT_FOV_DEG;
 
   private readonly pointers = new Map<number, Vec2>();
@@ -537,6 +540,7 @@ export class App {
     this.dropPlate();
     this.turn = 0;
     this.quarterTurn = false;
+    this.slicing = null;
     this.setPhase('aim');
   }
 
@@ -691,6 +695,12 @@ export class App {
     return this.sizes.slice(0, this.parts).some((s) => s !== this.sizes[0]);
   }
 
+  /** Coupe en tranches : choix de l'utilisateur, sinon tout plat nettement plus long que large. */
+  private get sliced(): boolean {
+    if (!this.plate || this.plate.kind === 'rect') return false;
+    return this.slicing ?? longAxis(this.shape).ratio > LONG_RATIO;
+  }
+
   private plan(turn = this.turn, quarterTurn = this.quarterTurn): CutPlan {
     if (this.phase === 'check' && this.check?.cuts) return describeCuts(this.check.cuts, this.outline);
     const s = this.shape;
@@ -705,6 +715,7 @@ export class App {
     return planCuts(s, {
       parts: this.parts,
       rotation: up + turn * step,
+      ...(this.sliced ? { slices: (turn * Math.PI) / 2 } : {}),
       layout: this.layout,
       quarterTurn,
       weights: this.sizes,
@@ -834,7 +845,9 @@ export class App {
       return;
     }
     const steps = this.unequal ? 240 : 60;
-    const turns = [this.turn, ...Array.from({ length: steps }, (_, i) => -1 + (2 * i) / steps)];
+    // En tranches, on penche un peu les coupes, sans jamais finir dans le sens de la longueur.
+    const reach = this.sliced ? 0.15 : 1;
+    const turns = [this.turn, ...Array.from({ length: steps }, (_, i) => reach * (-1 + (2 * i) / steps))];
     this.turn = fairest(turns, (t) => this.plan(t), piles, weights).option;
   }
 
@@ -862,6 +875,7 @@ export class App {
     if (!original || (this.phase !== 'live' && this.phase !== 'frozen')) return;
     const frozen = this.phase === 'frozen';
     const shown = frozen ? this.frozen! : this.liveView();
+    this.slicing = this.sliced;
     this.check = { original, tracked: shown.unitToVideo !== null, cuts: null, sure: [], weights: this.weights };
     if (!shown.unitToVideo) {
       // Parts trop écartées pour le suivi : le contour est cherché à nouveau, au centre de l'écran.
@@ -1055,7 +1069,7 @@ export class App {
         // La première ligne ne saute pas quand on passe de parts égales à inégales.
         const angle = this.turn * (this.unequal ? 1 : 1 / this.parts);
         fn();
-        this.turn = Math.max(-1, Math.min(1, angle * (this.unequal ? 1 : this.parts)));
+        if (!this.sliced) this.turn = Math.max(-1, Math.min(1, angle * (this.unequal ? 1 : this.parts)));
         if (this.toppings.length > 0) this.rebalance();
       });
     for (const b of $('size-choice').querySelectorAll('button')) {
@@ -1105,7 +1119,22 @@ export class App {
 
   // ------------------------------------------------------------------ Dessin
 
+  /**
+   * App installée sur iPhone : iOS annonce parfois une page plus courte que l'écran, de la hauteur de
+   * la barre d'état, et laisse une bande vide en bas. On demande la pleine hauteur, et l'image
+   * descend de toute façon jusqu'en bas.
+   */
+  private fillScreen(): void {
+    const installed = (navigator as { standalone?: boolean }).standalone === true;
+    const gap = installed && innerHeight > innerWidth ? screen.height - innerHeight : 0;
+    const missing = gap > 0 && gap < 130 ? gap : 0;
+    const root = document.documentElement;
+    if (missing > 0) root.classList.add('court');
+    root.style.setProperty('--manque', `${missing}px`);
+  }
+
   private resize(): void {
+    this.fillScreen();
     const ratio = Math.min(2, devicePixelRatio || 1);
     const w = Math.round(this.view.clientWidth * ratio);
     const h = Math.round(this.view.clientHeight * ratio);
@@ -1319,6 +1348,7 @@ export class App {
     $<HTMLButtonElement>('more').disabled = this.parts >= MAX_PARTS;
     $('turn-row').hidden = rect;
     $('rect-row').hidden = !rect;
+    $('pattern').textContent = this.sliced ? 'En étoile' : 'En tranches';
     $('tool-sizes').classList.toggle('on', this.unequal);
     $('tool-weight').classList.toggle('on', this.grams > 0);
     $('tool-toppings').classList.toggle('on', this.toppings.length > 0);
@@ -1366,6 +1396,13 @@ export class App {
     on('kind-free', () => this.change(() => this.plate && (this.plate.kind = 'free')));
     on('layout-grid', () => this.change(() => (this.layout = 'grid')));
     on('layout-strips', () => this.change(() => (this.layout = 'strips')));
+    on('pattern', () =>
+      this.change(() => {
+        this.slicing = !this.sliced;
+        this.turn = 0;
+        if (this.toppings.length > 0) this.rebalance();
+      }),
+    );
     on('quarter', () => this.change(() => (this.quarterTurn = !this.quarterTurn)));
     const slider = $<HTMLInputElement>('turn');
     slider.oninput = () => {
@@ -1391,6 +1428,7 @@ export class App {
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     // Rotation, barre d'adresse qui se replie : on suit la taille réelle du canevas.
     new ResizeObserver(() => this.resize()).observe(this.view);
+    window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
       void this.updateWakeLock();
       if (!document.hidden) this.wakeUp();

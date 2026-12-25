@@ -141,6 +141,13 @@ des parts égales. Le curseur sert aux plats ronds.
 **Niveau à bulle pendant la visée.** Vert jusqu'à 10° : la bulle se cale au centre et l'anneau se resserre. Orange jusqu'à 25°, rouge au-delà avec demande de se
 placer plus au-dessus.
 
+**Plat allongé (pain, bûche) : tranches en travers.** Au-delà d'un rapport longueur/largeur de 1,8, les coupes en
+étoile couperaient le plat dans sa longueur. L'app coupe alors en tranches perpendiculaires à la longueur, d'aire
+égale. Le bouton « En étoile » / « En tranches », à côté de « Pivoter », force l'autre choix.
+
+**App installée sur iPhone, bande noire en bas.** iOS annonce parfois une page plus courte que l'écran, de la hauteur
+de la barre d'état. `fillScreen()` (`src/app/app.ts`) prolonge l'image jusqu'en bas. Simulé dans Chromium seulement.
+
 **« Irrégulier » est choisi tout seul quand c'est utile** : si l'ellipse donnait plus de 8 % d'écart entre les parts
 et si le bord s'en éloigne à plusieurs endroits, ou si une grille donnait plus de 20 % d'écart (triangle, cœur, L,
 trapèze). Un creux n'est pris pour une vraie forme que si le contour est symétrique : une main posée sur le bord ne

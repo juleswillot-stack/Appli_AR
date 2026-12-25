@@ -92,10 +92,11 @@
           <output id="count" aria-live="polite"><b>8</b> <span>parts</span></output>
           <button id="more" class="round" aria-label="Une part de plus">+</button>
         </div>
-        <label id="turn-row" class="turn">
-          <span>Pivoter</span>
+        <div id="turn-row" class="turn">
+          <span aria-hidden="true">Pivoter</span>
           <input id="turn" type="range" min="-100" max="100" value="0" step="1" aria-label="Faire pivoter la découpe" />
-        </label>
+          <button id="pattern" class="btn ghost">En tranches</button>
+        </div>
         <div id="rect-row" class="row" hidden>
           <div class="segmented" role="radiogroup" aria-label="Disposition des parts">
             <button id="layout-grid" role="radio" aria-checked="true">Grille</button>

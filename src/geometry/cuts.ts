@@ -3,9 +3,10 @@
  *
  * Tout passe par deux descriptions de coupes, qui servent aussi à mesurer un plat déjà coupé :
  * - radial : des rayons partant d'un centre ;
- * - grid   : des rangées, chacune partagée par ses propres lignes.
+ * - grid   : des rangées, chacune partagée par ses propres lignes ;
+ * - slices : des tranches en travers d'un plat allongé (pain, bûche), quel que soit son bord.
  */
-import { apply, centroid, clipByLine, polygonArea, type Vec2 } from './mat3';
+import { apply, centroid, clipByLine, invert, multiply, polygonArea, type Mat3, type Vec2 } from './mat3';
 import { rectSize, shapeOutline, unitToRectified, type PlateShape, type RectShape } from './plate';
 
 export const MIN_PARTS = 2;
@@ -28,7 +29,14 @@ export interface GridCuts {
   /** Pour chaque rangée, ses lignes, du haut (y = 0) vers le bas (y = 1). Partagées si égales. */
   cols: Segment[][];
 }
-export type Cuts = RadialCuts | GridCuts;
+export interface SliceCuts {
+  kind: 'slices';
+  /** Carré unité → repère unité du plat : x suit la longueur, y la largeur, au plus juste. */
+  box: Mat3;
+  /** Lignes dans ce carré, du haut (y = 0) vers le bas (y = 1), x croissant. */
+  lines: Segment[];
+}
+export type Cuts = RadialCuts | GridCuts | SliceCuts;
 
 export interface CutPlan {
   cuts: Cuts;
@@ -42,6 +50,8 @@ export interface CutOptions {
   parts: number;
   /** Rond ou irrégulier : rotation de la découpe, en radians. */
   rotation: number;
+  /** Rond ou irrégulier : tranches en travers, tournées de cet angle (0 = perpendiculaires à la longueur). */
+  slices?: number;
   /** Rectangle : grille a×b ou bandes parallèles. */
   layout: 'grid' | 'strips';
   /** Rectangle : échange lignes et colonnes. */
@@ -183,6 +193,106 @@ export function gridCuts(cols: number, rows: number, weights: readonly number[])
   return out;
 }
 
+// ------------------------------------------------------------------ Coupes en tranches
+
+/** Direction de la longueur du plat dans le plan redressé, et rapport longueur / largeur. */
+export function longAxis(shape: PlateShape): { angle: number; ratio: number } {
+  const m = unitToRectified(shape);
+  const pts = shapeOutline(shape).map((p) => apply(m, p));
+  const c = centroid(pts);
+  let xx = 0;
+  let xy = 0;
+  let yy = 0;
+  let area = 0;
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length]!;
+    const [ax, ay, bx, by] = [p.x - c.x, p.y - c.y, q.x - c.x, q.y - c.y];
+    const k = ax * by - ay * bx;
+    area += k;
+    xx += k * (ax * ax + ax * bx + bx * bx);
+    yy += k * (ay * ay + ay * by + by * by);
+    xy += (k * (2 * ax * ay + ax * by + bx * ay + 2 * bx * by)) / 2;
+  });
+  const s = Math.sign(area) || 1;
+  const mean = (s * (xx + yy)) / 2;
+  const spread = Math.hypot((xx - yy) / 2, xy);
+  let angle = 0.5 * Math.atan2(2 * s * xy, s * (xx - yy));
+  // Toujours du haut vers le bas de l'image, ou de gauche à droite : la part 1 est la première.
+  if (Math.sin(angle) < -0.2 || (Math.abs(Math.sin(angle)) <= 0.2 && Math.cos(angle) < 0)) angle += Math.PI;
+  return { angle, ratio: Math.sqrt((mean + spread) / Math.max(1e-9, mean - spread)) };
+}
+
+/** Au-delà, on coupe naturellement en travers. Une pizza ovale reste en dessous. */
+export const LONG_RATIO = 1.8;
+
+/** Tranches parallèles, chacune ayant l'aire voulue. */
+export function sliceCuts(shape: PlateShape, weights: readonly number[], turn: number): SliceCuts {
+  const m = unitToRectified(shape);
+  const pts = shapeOutline(shape).map((p) => apply(m, p));
+  const t = longAxis(shape).angle + turn;
+  const [cos, sin] = [Math.cos(t), Math.sin(t)];
+  const along = pts.map((p) => p.x * cos + p.y * sin);
+  const across = pts.map((p) => p.y * cos - p.x * sin);
+  const [x0, x1, y0, y1] = [Math.min(...along), Math.max(...along), Math.min(...across), Math.max(...across)];
+  const [w, h] = [x1 - x0, y1 - y0];
+  const flat: Mat3 = [cos * w, -sin * h, cos * x0 - sin * y0, sin * w, cos * h, sin * x0 + cos * y0, 0, 0, 1];
+  /** Aire à gauche de x (formule de Green : le trait vertical qui ferme n'y compte pas). */
+  const left = (x: number): number => {
+    let sum = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length;
+      const [ax, bx] = [along[i]!, along[j]!];
+      const [ay, by] = [across[i]! - y0, across[j]! - y0];
+      const [cx, dx] = [Math.min(ax, x), Math.min(bx, x)];
+      if (cx === dx) continue;
+      const at = (v: number): number => ay + ((by - ay) * (v - ax)) / (bx - ax);
+      sum += ((at(cx) + at(dx)) / 2) * (dx - cx);
+    }
+    return Math.abs(sum);
+  };
+  const total = left(x1);
+  let done = 0;
+  const lines = weights.slice(0, -1).map((share) => {
+    done += share;
+    let [lo, hi] = [x0, x1];
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2;
+      if (left(mid) < done * total) lo = mid;
+      else hi = mid;
+    }
+    const x = ((lo + hi) / 2 - x0) / w;
+    return { a: { x, y: 0 }, b: { x, y: 1 } };
+  });
+  return { kind: 'slices', box: multiply(invert(m), flat), lines };
+}
+
+/** Traits des tranches dans leur carré, raccourcis au bord du plat. */
+export function sliceLines({ box, lines }: SliceCuts, outline: readonly Vec2[]): Segment[] {
+  const back = invert(box);
+  const edge = outline.map((p) => apply(back, p));
+  return lines.map((l) => {
+    const dx = l.b.x - l.a.x;
+    const dy = l.b.y - l.a.y;
+    const side = (p: Vec2): number => (p.x - l.a.x) * dy - (p.y - l.a.y) * dx;
+    let lo = Infinity;
+    let hi = -Infinity;
+    edge.forEach((p, i) => {
+      const q = edge[(i + 1) % edge.length]!;
+      const [s, e] = [side(p), side(q)];
+      if (s > 0 === e > 0) return;
+      const k = s / (s - e);
+      const x = p.x + (q.x - p.x) * k;
+      const y = p.y + (q.y - p.y) * k;
+      const t = ((x - l.a.x) * dx + (y - l.a.y) * dy) / (dx * dx + dy * dy);
+      lo = Math.min(lo, t);
+      hi = Math.max(hi, t);
+    });
+    if (!(hi > lo)) return l;
+    const at = (t: number): Vec2 => ({ x: l.a.x + dx * t, y: l.a.y + dy * t });
+    return { a: at(lo), b: at(hi) };
+  });
+}
+
 const SQUARE: Vec2[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 
 function crossing(p: Segment, q: Segment): Vec2 {
@@ -213,6 +323,18 @@ export function piecesOf(cuts: Cuts, outline: readonly Vec2[]): Vec2[][] {
       ];
     });
   }
+  if (cuts.kind === 'slices') {
+    const back = invert(cuts.box);
+    const edge = outline.map((p) => apply(back, p));
+    return Array.from({ length: cuts.lines.length + 1 }, (_, i) => {
+      let piece: Vec2[] = edge;
+      const left = cuts.lines[i - 1];
+      const right = cuts.lines[i];
+      if (left) piece = clipByLine(piece, left.a, left.b, { x: 9, y: 0.5 });
+      if (right) piece = clipByLine(piece, right.a, right.b, { x: -9, y: 0.5 });
+      return piece.map((p) => apply(cuts.box, p));
+    });
+  }
   const out: Vec2[][] = [];
   cuts.cols.forEach((cols, j) => {
     let band = SQUARE;
@@ -236,6 +358,9 @@ export function piecesOf(cuts: Cuts, outline: readonly Vec2[]): Vec2[][] {
 export function linesOf(cuts: Cuts, outline: readonly Vec2[]): Segment[] {
   if (cuts.kind === 'radial') {
     return cuts.angles.map((t) => ({ a: cuts.center, b: rayHit(outline, cuts.center, t) }));
+  }
+  if (cuts.kind === 'slices') {
+    return sliceLines(cuts, outline).map(({ a, b }) => ({ a: apply(cuts.box, a), b: apply(cuts.box, b) }));
   }
   const out: Segment[] = [...cuts.rows];
   for (let j = 0; j < cuts.cols.length; ) {
@@ -280,6 +405,7 @@ export function planCuts(shape: PlateShape, o: CutOptions): CutPlan {
     const { cols, rows } = rectLayout(shape, { ...o, parts });
     return describeCuts(gridCuts(cols, rows, weights), outline);
   }
+  if (o.slices !== undefined) return describeCuts(sliceCuts(shape, weights, o.slices), outline);
   if (shape.kind === 'free') {
     const center = centroid(outline);
     return describeCuts({ kind: 'radial', center, angles: radialAngles(outline, center, weights, o.rotation) }, outline);

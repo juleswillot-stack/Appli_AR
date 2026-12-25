@@ -1,6 +1,6 @@
 /** Correction au doigt des coupes retrouvées : poignées et déplacements, en repère unité. */
-import { linesOf, type Cuts, type Segment } from './cuts';
-import type { Vec2 } from './mat3';
+import { linesOf, sliceLines, type Cuts, type Segment } from './cuts';
+import { apply, invert, type Vec2 } from './mat3';
 
 /** Une extrémité de trait, ou le croisement de tous les rayons. */
 export type CutHandle = { line: number; end: 'a' | 'b' } | 'center';
@@ -48,6 +48,8 @@ export function moveCut(cuts: Cuts, outline: readonly Vec2[], handle: CutHandle,
     return { kind: 'radial', center, angles: next };
   }
   if (handle === 'center') return cuts;
+  // Tranches : même calcul que les colonnes d'une grille, dans leur propre carré.
+  if (cuts.kind === 'slices') to = apply(invert(cuts.box), to);
 
   /** Fait passer `line` par le doigt, l'autre bout restant fixe ; `u` : coordonnée qui bouge. */
   const slide = (list: readonly Segment[], k: number, shown: Segment, u: 'x' | 'y'): Segment[] => {
@@ -64,6 +66,9 @@ export function moveCut(cuts: Cuts, outline: readonly Vec2[], handle: CutHandle,
     };
     return list.map((l, i) => (i === k ? { a: end(0), b: end(1) } : l));
   };
+  if (cuts.kind === 'slices') {
+    return { ...cuts, lines: slide(cuts.lines, handle.line, sliceLines(cuts, outline)[handle.line]!, 'x') };
+  }
   const shown = linesOf(cuts, outline)[handle.line]!;
   if (handle.line < cuts.rows.length) return { ...cuts, rows: slide(cuts.rows, handle.line, shown, 'y') };
   let k = handle.line - cuts.rows.length;

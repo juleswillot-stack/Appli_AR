@@ -79,10 +79,15 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* App installée sur iPhone, page annoncée trop courte : voir fillScreen() dans app.ts. */
+html.court {
+  min-height: calc(100% + var(--top));
+}
+
 /* --- Image de la caméra --- */
 #stage {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--manque, 0px));
 }
 #video,
 #view {
@@ -110,7 +115,7 @@ body {
 }
 body[data-phase='home'] #home {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--manque, 0px));
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -488,8 +493,14 @@ body[data-tool='weight'] #cut {
   font-size: 0.85rem;
   color: var(--doux);
 }
+#pattern {
+  flex: none;
+  padding-inline: 12px;
+  font-size: 0.8rem;
+}
 input[type='range'] {
   flex: 1;
+  min-width: 0;
   height: 48px;
   margin: 0;
   background: transparent;

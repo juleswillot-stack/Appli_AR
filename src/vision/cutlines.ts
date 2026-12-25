@@ -6,7 +6,7 @@
  * point de départ. Le résultat est une proposition : l'utilisateur peut déplacer chaque ligne.
  */
 import { linesOf, rayHit, type Cuts, type GridCuts, type RadialCuts, type Segment } from '../geometry/cuts';
-import { apply, invert, type Mat3, type Vec2 } from '../geometry/mat3';
+import { apply, invert, multiply, type Mat3, type Vec2 } from '../geometry/mat3';
 
 export interface CutDetection {
   cuts: Cuts;
@@ -425,6 +425,10 @@ export function detectCuts(
   const orPlan = (d: CutDetection): CutDetection =>
     d.sure.filter(Boolean).length * 3 >= d.sure.length * 2 ? { cuts: d.cuts, sure: d.sure } : { cuts: plan, sure: linesOf(plan, outline).map(() => false) };
   if (plan.kind === 'radial') return orPlan(detectRadial(coarse, fine, unitToImage, outline, plan, anyRotation));
+  if (plan.kind === 'slices') {
+    const d = detectGrid(coarse, fine, multiply(unitToImage, plan.box), { kind: 'grid', rows: [], cols: [plan.lines] });
+    return orPlan({ cuts: { ...plan, lines: d.cuts.kind === 'grid' ? d.cuts.cols[0]! : plan.lines }, sure: d.sure });
+  }
   const results = candidates.flatMap((c) => (c.kind === 'grid' ? [detectGrid(coarse, fine, unitToImage, c)] : []));
   const { cuts, sure } = results.reduce((a, b) => (b.total > a.total ? b : a));
   if (linesOf(cuts, outline).length !== sure.length) throw new Error('Coupes incohérentes');
