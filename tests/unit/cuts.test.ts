@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { clampParts, gridFactors, planCuts, rectCuts, roundCuts } from '../../src/geometry/cuts';
+import { clampParts, gridFactors, planCuts } from '../../src/geometry/cuts';
 import { moveHandle, rectSize, scaleShape, shapeHandles, translateShape, type RectShape, type RoundShape } from '../../src/geometry/plate';
+
+const round: RoundShape = { kind: 'round', center: { x: 100, y: 100 }, u: { x: 50, y: 0 }, v: { x: 0, y: 40 } };
 
 describe('découpe', () => {
   it('nombre de parts borné entre 2 et 16', () => {
@@ -8,7 +10,7 @@ describe('découpe', () => {
   });
   it('rond : N rayons partant du centre, espacés de 2π/N', () => {
     for (let n = 2; n <= 16; n++) {
-      const { lines, labels } = roundCuts(n, 0.3);
+      const { lines, labels } = planCuts(round, { parts: n, rotation: 0.3, layout: 'grid', quarterTurn: false });
       expect(lines).toHaveLength(n);
       expect(labels).toHaveLength(n);
       lines.forEach((l, i) => {
@@ -33,7 +35,8 @@ describe('découpe', () => {
     expect(gridFactors(12, 40, 20, 'strips')).toEqual({ cols: 12, rows: 1 });
   });
   it('rectangle : autant de numéros que de parts, et a-1 + b-1 lignes', () => {
-    const p = rectCuts(4, 3);
+    const shape: RectShape = { kind: 'rect', corners: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }] };
+    const p = planCuts(shape, { parts: 12, rotation: 0, layout: 'grid', quarterTurn: false });
     expect(p.lines).toHaveLength(5);
     expect(p.labels).toHaveLength(12);
   });
@@ -46,7 +49,6 @@ describe('découpe', () => {
 });
 
 describe('poignées', () => {
-  const round: RoundShape = { kind: 'round', center: { x: 100, y: 100 }, u: { x: 50, y: 0 }, v: { x: 0, y: 40 } };
   it('rond : tirer un bord garde le bord opposé fixe', () => {
     const s = moveHandle(round, 'u+', { x: 190, y: 100 }) as RoundShape;
     const opp = shapeHandles(s).find((h) => h.id === 'u-')!.pos;

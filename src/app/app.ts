@@ -5,10 +5,15 @@ import {
 import {
   DEFAULT_FOV_DEG, intrinsics, MAX_LOCK_TILT_DEG, rectification, tiltDeg,
 } from '../geometry/camera';
-import { clampParts, gridAvailable, MAX_PARTS, MIN_PARTS, planCuts, type CutPlan } from '../geometry/cuts';
-import { apply, IDENTITY, invert, multiply, pointInPolygon, type Mat3, type Vec2, type Vec3 } from '../geometry/mat3';
+import { balance, fairest, type Balance, type ToppingPoints } from '../geometry/balance';
 import {
-  defaultShape, moveHandle, scaleShape, shapeCenter, shapeHandles, translateShape, unitOutline, unitToImage,
+  clampParts, describeCuts, deviations, gridAvailable, MAX_PARTS, MIN_PARTS, normalizeWeights, planCuts, shares, splitWeight,
+  type CutPlan, type Cuts,
+} from '../geometry/cuts';
+import { cutHandles, moveCut, type CutHandle } from '../geometry/editCuts';
+import { apply, convexHull, IDENTITY, invert, multiply, pointInPolygon, type Mat3, type Vec2, type Vec3 } from '../geometry/mat3';
+import {
+  defaultShape, freeFromRound, moveHandle, scaleShape, shapeCenter, shapeHandles, shapeOutline, translateShape, unitToImage, unitToRectified,
   type HandleId, type PlateKind, type PlateShape,
 } from '../geometry/plate';
 import { Segmenter } from '../vision/segmenter';
@@ -20,15 +25,19 @@ import { cameraErrorMessage, closeStream, openCamera } from './camera';
 import { debugEnabled, installDebugPanel, toggleDebug, type DebugPanel } from './debug';
 import { $, ask, drawHero, setChecked, setHint, toast } from './dom';
 import { reportError } from './errors';
-import { FrameGrabber, releaseCanvas, videoClock } from './frames';
-import { drawCuts, drawDebug, drawEditor, type HandleMark } from './overlay';
+import { copyCanvas, FrameGrabber, releaseCanvas, videoClock } from './frames';
+import { drawCuts, drawDebug, drawEditor, drawHandles, drawToppings, type CutStyle, type HandleMark } from './overlay';
 import { composePhoto, downloadPhoto, sharePhoto } from './photo';
 import { GravitySensor } from './sensors';
 
-type Phase = 'home' | 'aim' | 'detect' | 'adjust' | 'live' | 'frozen';
+type Phase = 'home' | 'aim' | 'detect' | 'adjust' | 'live' | 'frozen' | 'toppings' | 'check';
+/** Panneau ouvert par-dessus la découpe. */
+type Tool = 'none' | 'sizes' | 'weight';
 
 /** Zone verte du niveau : même mal calibré, l'écart entre parts reste sous 3 %. */
 const GOOD_TILT_DEG = 10;
+/** Côté de la photo de contrôle : une coupe ne fait que 1 à 3 mm. */
+const CHECK_SIDE = 960;
 /** Côté de l'image de référence : toujours la meilleure résolution. */
 const REFERENCE_SIDE = 480;
 
@@ -55,8 +64,27 @@ interface Shown {
   unitToVideo: Mat3 | null;
 }
 
+/** Garniture repérée sur l'image de référence. */
+interface FoundTopping {
+  mask: Uint8Array;
+  image: HTMLCanvasElement;
+  points: ToppingPoints;
+  pieces: number;
+}
+
+/** Contrôle après coupe : la photo remplace le plat de référence, gardé de côté. */
+interface Check {
+  original: Plate;
+  /** Le plat était-il encore suivi au moment de la photo ? */
+  tracked: boolean;
+  cuts: Cuts | null;
+  sure: boolean[];
+  weights: number[];
+}
+
 type Drag =
   | { mode: 'handle'; id: HandleId; offset: Vec2 }
+  | { mode: 'cut'; id: CutHandle; offset: Vec2 }
   | { mode: 'move'; last: Vec2 }
   | { mode: 'scale'; start: number; shape: PlateShape };
 
@@ -92,6 +120,19 @@ export class App {
   private session = 0;
 
   private parts = 8;
+  private tool: Tool = 'none';
+  /** Taille relative de chaque part (les `parts` premières servent). */
+  private sizes: number[] = new Array<number>(MAX_PARTS).fill(1);
+  private selected = 0;
+  private grams = 0;
+  private kcal = 0;
+  private toppings: FoundTopping[] = [];
+  private toppingsBusy = false;
+  private before: Balance | null = null;
+  /** Orientation des lignes avant la première garniture touchée. */
+  private untouched = { turn: 0, quarterTurn: false };
+  private backTo: 'live' | 'frozen' = 'live';
+  private check: Check | null = null;
   private turn = 0;
   private layout: 'grid' | 'strips' = 'grid';
   private quarterTurn = false;
@@ -235,6 +276,7 @@ export class App {
     this.drag = null;
     this.pinch = null;
     document.body.dataset.phase = phase;
+    this.setTool('none');
     $('level').hidden = true;
     $('spinner').hidden = phase !== 'detect';
     setHint(null);
@@ -377,6 +419,7 @@ export class App {
     const tilt = normal ? tiltDeg(normal) : null;
     this.setPhase('detect');
     const session = ++this.session;
+    const { check } = this;
 
     if (tilt !== null && tilt > MAX_LOCK_TILT_DEG) {
       $('spinner').hidden = true;
@@ -388,7 +431,8 @@ export class App {
       });
       if (session !== this.session) return;
       if (choice !== 'other') {
-        this.setPhase('aim');
+        if (check) this.closeCheck();
+        else this.setPhase('aim');
         return;
       }
       $('spinner').hidden = false;
@@ -403,7 +447,11 @@ export class App {
     this.plate = {
       frame, video, size, rgba, rectify, tilt,
       kind: 'round',
-      shapes: { round: defaultShape('round', flat, radius), rect: defaultShape('rect', flat, radius) },
+      shapes: {
+        round: defaultShape('round', flat, radius),
+        rect: defaultShape('rect', flat, radius),
+        free: defaultShape('free', flat, radius),
+      },
       detected: false,
       textured: true,
       hull: null,
@@ -427,6 +475,8 @@ export class App {
           this.plate.kind = fit.best;
           if (fit.round) this.plate.shapes.round = fit.round;
           if (fit.rect) this.plate.shapes.rect = fit.rect;
+          if (fit.free) this.plate.shapes.free = fit.free;
+          else if (fit.round) this.plate.shapes.free = freeFromRound(fit.round);
         }
       }
     } catch (e) {
@@ -434,20 +484,33 @@ export class App {
       reportError('détection', e);
     }
     if (session !== this.session) return;
+    // Photo de contrôle : même famille de forme que le plat déjà découpé.
+    if (check) {
+      const rect = check.original.kind === 'rect';
+      if (rect !== (this.plate.kind === 'rect')) this.plate.kind = check.original.kind;
+    }
     this.setPhase('adjust');
   }
 
   private dropPlate(): void {
+    this.closeCheck(false);
     this.session++;
     releaseCanvas(this.plate?.frame ?? null);
     if (this.frozen && this.frozen.frame !== this.plate?.frame) releaseCanvas(this.frozen.frame);
     this.plate = null;
     this.frozen = null;
     this.track = null;
+    this.clearToppings();
+    this.sizes.fill(1);
     this.client.unlock().catch((e) => reportError('vision', e));
   }
 
   private restart(): void {
+    // Depuis la photo de contrôle : on revient simplement au plat en direct.
+    if (this.check) {
+      this.closeCheck();
+      return;
+    }
     this.dropPlate();
     this.turn = 0;
     this.quarterTurn = false;
@@ -458,12 +521,16 @@ export class App {
   private async validate(): Promise<void> {
     const { plate } = this;
     if (!plate) return;
+    if (this.check) {
+      await this.findCuts();
+      return;
+    }
     const session = this.session;
     const button = $<HTMLButtonElement>('validate');
     button.disabled = true;
     try {
       const m = this.unitToReference();
-      const polygon = unitOutline(plate.kind).map((p) => apply(m, p));
+      const polygon = convexHull(this.outline.map((p) => apply(m, p)));
       const info = await this.client.lock({ rgba: plate.rgba.slice(0), w: plate.size.w, h: plate.size.h }, polygon);
       if (session !== this.session) return;
       this.track = null;
@@ -530,9 +597,13 @@ export class App {
       toast('Reviens au-dessus du plat pour prendre la photo');
       return;
     }
+    await this.share(() => composePhoto(shown.frame, shown.video, shown.unitToVideo!, this.outline, this.plan(), { tags: this.weightTags() }));
+  }
+
+  private async share(compose: () => Promise<File>): Promise<void> {
     let url = '';
     try {
-      const file = await composePhoto(shown.frame, shown.video, shown.unitToVideo, plate.kind, this.plan());
+      const file = await compose();
       let outcome = await sharePhoto(file);
       if (outcome === 'needs-gesture') {
         url = URL.createObjectURL(file);
@@ -594,21 +665,423 @@ export class App {
     };
   }
 
-  private plan(): CutPlan {
+  /** Contour du plat, en repère unité. */
+  private get outline(): Vec2[] {
+    return shapeOutline(this.shape);
+  }
+
+  /** Tailles voulues, de somme 1. */
+  private get weights(): number[] {
+    return normalizeWeights(this.parts, this.sizes);
+  }
+
+  private get unequal(): boolean {
+    return this.sizes.slice(0, this.parts).some((s) => s !== this.sizes[0]);
+  }
+
+  private plan(turn = this.turn, quarterTurn = this.quarterTurn): CutPlan {
+    if (this.phase === 'check' && this.check?.cuts) return describeCuts(this.check.cuts, this.outline);
     const s = this.shape;
     // Rotation nulle : la première ligne part vers le haut, dans le sens horaire.
     let up = 0;
-    if (s.kind === 'round') {
+    if (s.kind !== 'rect') {
       const det = s.u.x * s.v.y - s.u.y * s.v.x;
       up = Math.atan2(-s.u.x / det, s.v.x / det);
     }
-    const step = Math.PI / this.parts;
+    // Parts inégales : tourner d'une part ne redonne pas la même découpe, il faut le tour entier.
+    const step = this.unequal ? Math.PI : Math.PI / this.parts;
     return planCuts(s, {
       parts: this.parts,
-      rotation: up + this.turn * step,
+      rotation: up + turn * step,
       layout: this.layout,
-      quarterTurn: this.quarterTurn,
+      quarterTurn,
+      weights: this.sizes,
     });
+  }
+
+  /** Image de référence (garniture) ou photo de contrôle, avec ses lignes. */
+  private stillView(p: Plate): Shown {
+    return { frame: p.frame, video: p.video, unitToVideo: multiply(analysisToVideo(p.size, p.video), this.unitToReference()) };
+  }
+
+  private cutStyle(): CutStyle {
+    if (this.phase === 'check') return { tags: this.checkTags(), doubtful: this.check?.sure.map((s) => !s) };
+    if (this.phase === 'toppings') return {};
+    return { tags: this.weightTags(), selected: this.tool === 'sizes' ? this.selected : null };
+  }
+
+  // ------------------------------------------------------------------ Outils : tailles et poids
+
+  private setTool(tool: Tool): void {
+    this.tool = tool;
+    document.body.dataset.tool = tool;
+    if (tool !== 'weight') (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  private setParts(n: number): void {
+    this.parts = clampParts(n);
+    if (this.toppings.length > 0) this.rebalance();
+  }
+
+  private touchPart(p: Vec2): void {
+    const shown = this.phase === 'frozen' ? this.frozen : this.liveView();
+    if (!shown?.unitToVideo) return;
+    const unit = apply(invert(multiply(videoToScreen(shown.video, this.screen), shown.unitToVideo)), p);
+    const i = this.plan().pieces.findIndex((piece) => pointInPolygon(unit, piece));
+    if (i >= 0) this.change(() => (this.selected = i));
+  }
+
+  private weightTags(): string[][] | null {
+    if (this.grams <= 0) return null;
+    return splitWeight(this.grams, this.weights).map((g) => [
+      `${g} g`, ...(this.kcal > 0 ? [`${Math.round((g * this.kcal) / 100)} kcal`] : []),
+    ]);
+  }
+
+  private weightText(): string {
+    if (this.grams <= 0) return 'Pèse le plat entier : chaque part affichera son poids, à épaisseur égale.';
+    const all = splitWeight(this.grams, this.weights);
+    const [lo, hi] = [Math.min(...all), Math.max(...all)];
+    const kcal = (g: number): number => Math.round((g * this.kcal) / 100);
+    const range = (a: number, b: number, unit: string): string => (a === b ? `${a} ${unit}` : `${a} à ${b} ${unit}`);
+    return `${range(lo, hi, 'g')} par part${this.kcal > 0 ? `, soit ${range(kcal(lo), kcal(hi), 'kcal')}` : ''}. Estimation à épaisseur égale.`;
+  }
+
+  // ------------------------------------------------------------------ Outils : garnitures
+
+  private openToppings(): void {
+    if (this.phase !== 'live' && this.phase !== 'frozen') return;
+    this.backTo = this.phase;
+    this.setPhase('toppings');
+  }
+
+  private clearToppings(): void {
+    for (const t of this.toppings) releaseCanvas(t.image);
+    this.toppings = [];
+    this.before = null;
+  }
+
+  private async touchTopping(p: Vec2): Promise<void> {
+    const { plate, session } = this;
+    if (!plate || this.toppingsBusy) return;
+    this.toppingsBusy = true;
+    try {
+      const { size, video } = plate;
+      const toReference = this.unitToReference();
+      const polygon = this.outline.map((q) => apply(toReference, q));
+      const touch = apply(screenToAnalysis(size, video, this.screen), p);
+      if (!pointInPolygon(touch, polygon)) return;
+      const found = await this.client.topping({ rgba: plate.rgba.slice(0), w: size.w, h: size.h }, polygon, touch);
+      if (session !== this.session || this.phase !== 'toppings') return;
+      if (!found) {
+        toast('Je ne distingue pas ce morceau. Essaie-en un autre, bien au centre.');
+        return;
+      }
+      // Même garniture qu'un toucher précédent : les morceaux s'ajoutent au même tas.
+      const { mask } = found;
+      const overlaps = this.toppings.filter((t) => {
+        let common = 0;
+        let mine = 0;
+        for (let i = 0; i < mask.length; i++) {
+          mine += mask[i]!;
+          common += mask[i]! & t.mask[i]!;
+        }
+        return common > mine * 0.15;
+      });
+      for (const t of overlaps) {
+        t.mask.forEach((v, i) => v && (mask[i] = 1));
+        releaseCanvas(t.image);
+      }
+      this.toppings = this.toppings.filter((t) => !overlaps.includes(t));
+      const back = invert(toReference);
+      const points: Vec2[] = [];
+      for (let i = 0; i < mask.length; i++) {
+        if (mask[i] && (i * 7) % 3 === 0) points.push(apply(back, { x: i % size.w, y: Math.floor(i / size.w) }));
+      }
+      if (this.toppings.length === 0 && overlaps.length === 0) this.untouched = { turn: this.turn, quarterTurn: this.quarterTurn };
+      this.toppings.push({ mask, image: paintMask(mask, size), points, pieces: found.pieces });
+      this.rebalance();
+      this.syncControls();
+      this.paint();
+    } catch (e) {
+      reportError('garniture', e);
+      toast('La recherche a échoué. Réessaie.');
+    } finally {
+      this.toppingsBusy = false;
+    }
+  }
+
+  /** Tourne les lignes pour que chaque part ait sa juste part de garniture. */
+  private rebalance(): void {
+    if (this.toppings.length === 0 || !this.plate) return;
+    const piles = this.toppings.map((t) => t.points);
+    const { weights } = this;
+    this.before = balance(this.plan(this.untouched.turn, this.untouched.quarterTurn), piles, weights);
+    if (this.plate.kind === 'rect') {
+      this.quarterTurn = fairest([this.quarterTurn, !this.quarterTurn], (q) => this.plan(0, q), piles, weights).option;
+      return;
+    }
+    const steps = this.unequal ? 240 : 60;
+    const turns = [this.turn, ...Array.from({ length: steps }, (_, i) => -1 + (2 * i) / steps)];
+    this.turn = fairest(turns, (t) => this.plan(t), piles, weights).option;
+  }
+
+  private syncToppings(): void {
+    const { before, toppings } = this;
+    const text = $('toppings-text');
+    $<HTMLButtonElement>('toppings-clear').disabled = toppings.length === 0;
+    if (!before || toppings.length === 0 || !this.plate || this.phase !== 'toppings') {
+      text.textContent = 'Touche une olive, un pepperoni… Je tourne les lignes pour que chaque part en ait autant.';
+      return;
+    }
+    const now = balance(this.plan(), toppings.map((t) => t.points), this.weights);
+    const pc = (b: Balance): string => `${Math.round(b.worst * 100)} %`;
+    const better = now.worst > before.worst + 0.005;
+    text.textContent =
+      now.worst < 0.35
+        ? `Garniture trop groupée : même au mieux, une part n’a que ${pc(now)} de sa juste part. Essaie avec moins de parts.`
+        : `La part la moins garnie a ${pc(now)} de sa juste part${better ? `, contre ${pc(before)} avant` : ' : c’est le mieux possible'}. Touche un morceau oublié pour l’ajouter.`;
+  }
+
+  // ------------------------------------------------------------------ Outils : contrôle après coupe
+
+  private startCheck(): void {
+    const original = this.plate;
+    if (!original || (this.phase !== 'live' && this.phase !== 'frozen')) return;
+    const frozen = this.phase === 'frozen';
+    const shown = frozen ? this.frozen! : this.liveView();
+    this.check = { original, tracked: shown.unitToVideo !== null, cuts: null, sure: [], weights: this.weights };
+    if (!shown.unitToVideo) {
+      // Parts trop écartées pour le suivi : le contour est cherché à nouveau, au centre de l'écran.
+      const { w, h } = this.screen;
+      void this.detect({ x: w / 2, y: h * 0.42 });
+      return;
+    }
+    this.session++;
+    const { size, rgba } = this.grabber.shrink(REFERENCE_SIDE, shown.frame);
+    // Même repère unité que le plat suivi : les lignes prévues tombent déjà au bon endroit.
+    const toAnalysis = multiply(invert(analysisToVideo(size, shown.video)), shown.unitToVideo);
+    this.plate = {
+      ...original, frame: copyCanvas(shown.frame), video: shown.video, size, rgba,
+      rectify: multiply(unitToRectified(this.shape), invert(toAnalysis)),
+      shapes: { ...original.shapes }, hull: null,
+    };
+    void this.findCuts();
+  }
+
+  private async findCuts(): Promise<void> {
+    const { plate, check } = this;
+    if (!plate || !check) return;
+    const session = ++this.session;
+    this.setPhase('detect');
+    $('spinner').lastElementChild!.textContent = 'Je cherche les coupes…';
+    try {
+      const { size, rgba } = this.grabber.shrink(CHECK_SIDE, plate.frame);
+      const unitToImage = multiply(invert(analysisToVideo(size, plate.video)), multiply(analysisToVideo(plate.size, plate.video), this.unitToReference()));
+      const candidates = [this.plan().cuts];
+      if (!check.tracked && plate.kind === 'rect') candidates.push(this.plan(this.turn, !this.quarterTurn).cuts);
+      check.cuts = candidates[0]!;
+      check.sure = describeCuts(check.cuts, this.outline).lines.map(() => false);
+      const found = await this.client.cuts(
+        { rgba, w: size.w, h: size.h },
+        { unitToImage, outline: this.outline, candidates, anyRotation: !check.tracked },
+      );
+      if (session !== this.session) return;
+      check.cuts = found.cuts;
+      check.sure = found.sure;
+    } catch (e) {
+      // Les lignes prévues restent affichées : il suffit de les poser sur les coupes.
+      reportError('contrôle', e);
+    }
+    if (session !== this.session) return;
+    this.setPhase('check');
+  }
+
+  private closeCheck(show = true): void {
+    const { check } = this;
+    if (!check) return;
+    this.session++;
+    if (this.plate && this.plate !== check.original) releaseCanvas(this.plate.frame);
+    this.plate = check.original;
+    this.check = null;
+    if (this.frozen && this.frozen.frame !== this.plate.frame) releaseCanvas(this.frozen.frame);
+    this.frozen = null;
+    this.track = null;
+    if (show) this.setPhase('live');
+  }
+
+  private measure(): { each: number[]; spread: number } | null {
+    const { check } = this;
+    if (this.phase !== 'check' || !check?.cuts) return null;
+    return deviations(shares(this.shape, this.plan().pieces), check.weights);
+  }
+
+  private checkTags(): string[][] | null {
+    const m = this.measure();
+    // Pas de chiffre tant que toutes les coupes ne sont pas confirmées.
+    if (!m || this.check!.sure.includes(false)) return null;
+    const g = this.grams > 0 ? splitWeight(this.grams, shares(this.shape, this.plan().pieces)) : null;
+    return m.each.map((d, i) => [percent(d), ...(g ? [`${g[i]} g`] : [])]);
+  }
+
+  private syncCheck(): void {
+    const m = this.measure();
+    if (!m || !this.check) return;
+    const { each, spread } = m;
+    const doubts = this.check.sure.filter((s) => !s).length;
+    $('check-score').textContent = doubts > 0 ? '?' : `${Math.round(spread * 100)} %`;
+    const big = each.indexOf(Math.max(...each));
+    const small = each.indexOf(Math.min(...each));
+    const verdict =
+      spread < 0.06 ? 'Découpe presque parfaite.' : spread < 0.15 ? 'Belle découpe.' : spread < 0.3 ? 'Quelques jaloux à prévoir.' : 'La plus grosse part va être disputée !';
+    $('check-text').textContent =
+      doubts > 0
+        ? `Je ne vois pas bien ${doubts === 1 ? 'une coupe' : `${doubts} coupes`}. Pose les pointillés sur tes vraies coupes.`
+        : `d’écart. ${verdict} Part ${big + 1} : ${percent(each[big]!)}, part ${small + 1} : ${percent(each[small]!)}.`;
+    $('check-share').toggleAttribute('disabled', doubts > 0);
+  }
+
+  /** Poignées des coupes : au bout de chaque trait, ramenées dans la partie visible de l'écran. */
+  private cutGrips(): { id: CutHandle; pos: Vec2; t: number }[] {
+    const { plate, check } = this;
+    if (!plate || !check?.cuts) return [];
+    const m = multiply(analysisToScreen(plate.size, plate.video, this.screen), this.unitToReference());
+    const { w, h } = this.screen;
+    const panel = $('check').getBoundingClientRect();
+    const side = panel.width < w * 0.9;
+    const right = side ? panel.left : w;
+    const low = !side && panel.height > 0 ? panel.top : h;
+    const visible = (p: Vec2): boolean => p.x > 20 && p.y > 20 && p.x < right - 20 && p.y < low - 20;
+    const grips = cutHandles(check.cuts, this.outline).map(({ id, line, end }) => {
+      const tip = line[end];
+      const root = line[end === 'a' ? 'b' : 'a'];
+      const at = (t: number): Vec2 => apply(m, { x: root.x + (tip.x - root.x) * t, y: root.y + (tip.y - root.y) * t });
+      let t = 0.97;
+      while (t > 0.6 && !visible(at(t))) t -= 0.03;
+      return { id, pos: at(t), t };
+    });
+    if (check.cuts.kind === 'radial') grips.push({ id: 'center', pos: apply(m, check.cuts.center), t: 1 });
+    return grips;
+  }
+
+  private cutMarks(px: number): HandleMark[] {
+    const { drag } = this;
+    const same = (a: CutHandle, b: CutHandle): boolean =>
+      a === 'center' || b === 'center' ? a === b : a.line === b.line && a.end === b.end;
+    return this.cutGrips().map(({ id, pos }) => ({
+      pos: { x: pos.x * px, y: pos.y * px }, icon: id === 'center' ? 'move' : 'edge',
+      active: drag?.mode === 'cut' && same(drag.id, id),
+    }));
+  }
+
+  private dragCut(e: PointerEvent, p: Vec2): void {
+    const { check, plate } = this;
+    if (!check?.cuts || !plate) return;
+    e.preventDefault();
+    if (e.type === 'pointerdown') {
+      this.view.setPointerCapture(e.pointerId);
+      let best = 34;
+      this.drag = null;
+      for (const { id, pos } of this.cutGrips()) {
+        const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+        if (d < best) {
+          best = d;
+          this.drag = { mode: 'cut', id, offset: { x: pos.x - p.x, y: pos.y - p.y } };
+        }
+      }
+      // Toucher une coupe en pointillés suffit à la confirmer.
+      if (this.drag?.mode === 'cut' && this.drag.id !== 'center') {
+        check.sure[this.drag.id.line] = true;
+        this.syncCheck();
+      }
+    } else if (e.type === 'pointermove') {
+      if (this.drag?.mode !== 'cut') return;
+      const { id, offset } = this.drag;
+      const m = multiply(analysisToScreen(plate.size, plate.video, this.screen), this.unitToReference());
+      check.cuts = moveCut(check.cuts, this.outline, id, this.cutTarget(id, apply(invert(m), { x: p.x + offset.x, y: p.y + offset.y })));
+      this.syncCheck();
+    } else this.drag = null;
+    this.paint();
+  }
+
+  /** La poignée est un peu avant le bout du trait : on prolonge jusqu'au bout. */
+  private cutTarget(id: CutHandle, p: Vec2): Vec2 {
+    const cuts = this.check!.cuts!;
+    if (id === 'center' || cuts.kind === 'radial') return p;
+    const line = this.plan().lines[id.line]!;
+    const root = line[id.end === 'a' ? 'b' : 'a'];
+    const tip = line[id.end];
+    const along = Math.abs(tip.x - root.x) > Math.abs(tip.y - root.y) ? 'x' : 'y';
+    const k = (tip[along] - root[along]) / (p[along] - root[along] || 1e-6);
+    return Math.abs(k) > 4 ? tip : { x: root.x + (p.x - root.x) * k, y: root.y + (p.y - root.y) * k };
+  }
+
+  private async shareCheck(): Promise<void> {
+    const { plate } = this;
+    const m = this.measure();
+    if (!plate || !m) return;
+    const view = this.stillView(plate);
+    await this.share(() =>
+      composePhoto(view.frame, view.video, view.unitToVideo!, this.outline, this.plan(), this.cutStyle(), `Écart entre les parts : ${Math.round(m.spread * 100)} %`),
+    );
+  }
+
+  private bindTools(on: (id: string, fn: () => void) => void): void {
+    const open = (tool: Tool) => () => this.change(() => this.setTool(tool));
+    on('tool-sizes', open('sizes'));
+    on('tool-weight', open('weight'));
+    on('sizes-done', open('none'));
+    on('weight-done', open('none'));
+    on('part-prev', () => this.change(() => (this.selected = (this.selected + this.parts - 1) % this.parts)));
+    on('part-next', () => this.change(() => (this.selected = (this.selected + 1) % this.parts)));
+    const resize = (fn: () => void): void =>
+      this.change(() => {
+        // La première ligne ne saute pas quand on passe de parts égales à inégales.
+        const angle = this.turn * (this.unequal ? 1 : 1 / this.parts);
+        fn();
+        this.turn = Math.max(-1, Math.min(1, angle * (this.unequal ? 1 : this.parts)));
+        if (this.toppings.length > 0) this.rebalance();
+      });
+    for (const b of $('size-choice').querySelectorAll('button')) {
+      b.onclick = () => resize(() => (this.sizes[this.selected] = Number(b.dataset.size)));
+    }
+    on('sizes-reset', () => resize(() => this.sizes.fill(1)));
+    const number = (id: string, set: (v: number) => void): void => {
+      const input = $<HTMLInputElement>(id);
+      input.oninput = () => {
+        input.value = input.value.replace(/\D/g, '');
+        this.change(() => set(Number(input.value)));
+      };
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') input.blur();
+      };
+    };
+    number('grams', (v) => (this.grams = v));
+    number('kcal', (v) => (this.kcal = v));
+    on('weight-clear', () =>
+      this.change(() => {
+        $<HTMLInputElement>('grams').value = $<HTMLInputElement>('kcal').value = '';
+        this.grams = this.kcal = 0;
+      }),
+    );
+    on('tool-toppings', () => this.openToppings());
+    on('toppings-clear', () => this.change(() => this.clearToppings()));
+    on('toppings-done', () => {
+      this.track = null;
+      this.setPhase(this.backTo);
+    });
+    on('tool-check', () => this.startCheck());
+    on('check-contour', () => this.setPhase('adjust'));
+    on('check-share', () => void this.shareCheck());
+    on('check-done', () => this.closeCheck());
+    // Clavier ouvert : le panneau remonte juste au-dessus.
+    const vv = window.visualViewport;
+    const lift = (): void => {
+      const hidden = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      document.documentElement.style.setProperty('--keyboard', `${hidden > 80 ? hidden : 0}px`);
+    };
+    vv?.addEventListener('resize', lift);
+    vv?.addEventListener('scroll', lift);
   }
 
   // ------------------------------------------------------------------ Dessin
@@ -629,6 +1102,7 @@ export class App {
     if (phase === 'home') return;
     const shown: Shown | null =
       phase === 'frozen' ? this.frozen
+      : (phase === 'toppings' || phase === 'check') && plate ? this.stillView(plate)
       : phase === 'live' ? this.liveView()
       : phase === 'aim' ? { frame: this.grabber.buffer, video: this.grabber.video, unitToVideo: null }
       : plate ? { frame: plate.frame, video: plate.video, unitToVideo: null }
@@ -647,12 +1121,16 @@ export class App {
 
     if (phase === 'adjust' && plate) {
       const m = multiply(toCanvas, multiply(analysisToVideo(plate.size, plate.video), this.unitToReference()));
-      drawEditor(ctx, m, plate.kind, this.handleMarks(px), px);
+      drawEditor(ctx, m, this.outline, this.handleMarks(px), px);
       if (this.debug) {
         drawDebug(ctx, multiply(toCanvas, analysisToVideo(plate.size, plate.video)), plate.hull, null, px);
       }
     } else if (shown.unitToVideo && plate) {
-      drawCuts(ctx, multiply(toCanvas, shown.unitToVideo), plate.kind, this.plan(), px);
+      if (phase === 'toppings') {
+        drawToppings(ctx, this.toppings.map((t) => t.image), place[2]! * px, place[5]! * px, shown.video.w * scale, shown.video.h * scale);
+      }
+      drawCuts(ctx, multiply(toCanvas, shown.unitToVideo), this.outline, this.plan(), px, this.cutStyle());
+      if (phase === 'check' && this.check?.cuts) drawHandles(ctx, this.cutMarks(px), px);
       if (this.debug && phase === 'live' && this.track) {
         drawDebug(ctx, multiply(toCanvas, analysisToVideo(this.trackSize, shown.video)), null, this.track.points, px);
       }
@@ -664,7 +1142,7 @@ export class App {
   private outlineOnScreen(): Vec2[] {
     const p = this.plate!;
     const m = multiply(analysisToScreen(p.size, p.video, this.screen), this.unitToReference());
-    return unitOutline(p.kind).map((q) => apply(m, q));
+    return this.outline.map((q) => apply(m, q));
   }
 
   /**
@@ -743,7 +1221,7 @@ export class App {
       const b = apply(back, p);
       this.setShape(translateShape(this.shape, b.x - a.x, b.y - a.y));
       drag.last = p;
-    } else {
+    } else if (drag.mode === 'scale') {
       const c = apply(this.flatToScreen(), shapeCenter(drag.shape));
       const k = Math.hypot(p.x - c.x, p.y - c.y) / drag.start;
       this.setShape(scaleShape(drag.shape, Math.min(6, Math.max(0.2, k))));
@@ -763,6 +1241,14 @@ export class App {
 
   private onPointer(e: PointerEvent): void {
     const p = { x: e.offsetX, y: e.offsetY };
+    if (this.phase === 'check') {
+      this.dragCut(e, p);
+      return;
+    }
+    if (e.type === 'pointerup' && this.phase !== 'adjust' && this.phase !== 'aim' && this.pointers.delete(e.pointerId)) {
+      if (this.phase === 'toppings') void this.touchTopping(p);
+      else if (this.tool !== 'none') this.touchPart(p);
+    }
     if (this.phase !== 'adjust') {
       if (e.type === 'pointerup' && this.phase === 'aim' && this.pointers.delete(e.pointerId)) void this.detect(p);
       else if (e.type === 'pointerdown') this.pointers.set(e.pointerId, p);
@@ -815,6 +1301,9 @@ export class App {
     $<HTMLButtonElement>('more').disabled = this.parts >= MAX_PARTS;
     $('turn-row').hidden = rect;
     $('rect-row').hidden = !rect;
+    $('tool-sizes').classList.toggle('on', this.unequal);
+    $('tool-weight').classList.toggle('on', this.grams > 0);
+    $('tool-toppings').classList.toggle('on', this.toppings.length > 0);
     $<HTMLInputElement>('turn').value = String(Math.round(this.turn * 100));
     const grid = gridAvailable(this.parts);
     $<HTMLButtonElement>('layout-grid').disabled = !grid;
@@ -822,9 +1311,18 @@ export class App {
     setChecked({
       'layout-grid': asGrid,
       'layout-strips': !asGrid,
-      'kind-round': !rect,
+      'kind-round': !this.plate || this.plate.kind === 'round',
       'kind-rect': rect,
+      'kind-free': this.plate?.kind === 'free',
     });
+    this.selected = Math.min(this.selected, this.parts - 1);
+    $('part-name').innerHTML = `<b>Part ${this.selected + 1}</b>`;
+    for (const b of $('size-choice').querySelectorAll('button')) {
+      b.setAttribute('aria-checked', String(Number(b.dataset.size) === this.sizes[this.selected]));
+    }
+    $('weight-text').textContent = this.weightText();
+    this.syncToppings();
+    this.syncCheck();
   }
 
   private change(fn: () => void): void {
@@ -844,10 +1342,12 @@ export class App {
     on('restart', () => this.restart());
     on('freeze', () => this.toggleFreeze());
     on('photo', () => void this.savePhoto());
-    on('less', () => this.change(() => (this.parts = clampParts(this.parts - 1))));
-    on('more', () => this.change(() => (this.parts = clampParts(this.parts + 1))));
+    on('less', () => this.change(() => this.setParts(this.parts - 1)));
+    on('more', () => this.change(() => this.setParts(this.parts + 1)));
+    this.bindTools(on);
     on('kind-round', () => this.change(() => this.plate && (this.plate.kind = 'round')));
     on('kind-rect', () => this.change(() => this.plate && (this.plate.kind = 'rect')));
+    on('kind-free', () => this.change(() => this.plate && (this.plate.kind = 'free')));
     on('layout-grid', () => this.change(() => (this.layout = 'grid')));
     on('layout-strips', () => this.change(() => (this.layout = 'strips')));
     on('quarter', () => this.change(() => (this.quarterTurn = !this.quarterTurn)));
@@ -930,9 +1430,14 @@ export class App {
         plan: this.plate ? this.plan() : null,
         plate: this.plate && {
           kind: this.plate.kind, size: this.plate.size, tilt: this.plate.tilt, detected: this.plate.detected,
+          outline: this.outline,
           unitToReference: this.unitToReference(), touchable: toNormalized(shapeCenter(this.shape), this.plate.size),
         },
-        unitToVideo: this.phase === 'live' ? this.liveView().unitToVideo : (this.frozen?.unitToVideo ?? null),
+        tool: this.tool, sizes: this.sizes.slice(0, this.parts), turn: this.turn,
+        toppings: this.toppings.map((t) => t.pieces),
+        check: this.check && { tracked: this.check.tracked, sure: this.check.sure, measure: this.measure() },
+        grips: this.phase === 'check' ? this.cutGrips() : [],
+        unitToVideo: (this.phase === 'toppings' || this.phase === 'check') && this.plate ? this.stillView(this.plate).unitToVideo : this.phase === 'live' ? this.liveView().unitToVideo : (this.frozen?.unitToVideo ?? null),
         video: this.grabber.video,
       }),
       /** Image qui a produit le résultat affiché (en direct), ou image vidéo en cours. */
@@ -941,4 +1446,22 @@ export class App {
       reference: () => this.plate && { rgba: this.plate.rgba, size: this.plate.size },
     };
   }
+}
+
+/** « +4 % », « −3 % », avec un vrai signe moins. */
+const percent = (v: number): string => {
+  const n = Math.round(v * 100);
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)} %`;
+};
+
+/** Garniture en surbrillance, à la taille de l'image d'analyse. */
+function paintMask(mask: Uint8Array, size: Size): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = size.w;
+  c.height = size.h;
+  const ctx = c.getContext('2d')!;
+  const image = ctx.createImageData(size.w, size.h);
+  for (let i = 0; i < mask.length; i++) if (mask[i]) image.data.set([64, 224, 255, 165], i * 4);
+  ctx.putImageData(image, 0, 0);
+  return c;
 }

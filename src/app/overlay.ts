@@ -1,7 +1,6 @@
 /** Dessin des lignes, des numéros et des poignées. `px` = taille d'un pixel CSS sur la cible. */
 import type { CutPlan } from '../geometry/cuts';
 import { apply, polygonArea, projectiveW, type Mat3, type Vec2 } from '../geometry/mat3';
-import { unitOutline, type PlateKind } from '../geometry/plate';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -31,21 +30,43 @@ function polyline(points: readonly Vec2[], close: boolean): Path2D {
 
 const visible = (m: Mat3, pts: readonly Vec2[]): boolean => pts.every((p) => projectiveW(m, p) > 0);
 
+export interface CutStyle {
+  /** Une à deux lignes de texte par part (poids, écart). */
+  tags?: readonly (readonly string[])[] | null;
+  /** Part mise en avant. */
+  selected?: number | null;
+  /** Traits à confirmer, en pointillés. */
+  doubtful?: readonly boolean[] | null;
+}
+
 /** `m` : repère unité du plat → cible. */
-export function drawCuts(ctx: Ctx, m: Mat3, kind: PlateKind, plan: CutPlan, px: number): void {
-  const outline = unitOutline(kind);
+export function drawCuts(
+  ctx: Ctx, m: Mat3, outline: readonly Vec2[], plan: CutPlan, px: number, style: CutStyle = {},
+): void {
   if (!visible(m, outline)) return;
   const edge = outline.map((p) => apply(m, p));
+  const picked = style.selected != null ? plan.pieces[style.selected] : undefined;
+  if (picked) {
+    ctx.fillStyle = 'rgba(240, 177, 60, 0.42)';
+    ctx.fill(polyline(picked.map((p) => apply(m, p)), true));
+  }
   stroke(ctx, polyline(edge, true), 2, px);
 
   const cuts = new Path2D();
-  for (const { a, b } of plan.lines) {
+  const doubtful = new Path2D();
+  plan.lines.forEach(({ a, b }, i) => {
     const p = apply(m, a);
     const q = apply(m, b);
-    cuts.moveTo(p.x, p.y);
-    cuts.lineTo(q.x, q.y);
-  }
+    const path = style.doubtful?.[i] ? doubtful : cuts;
+    path.moveTo(p.x, p.y);
+    path.lineTo(q.x, q.y);
+  });
   stroke(ctx, cuts, 3.4, px);
+  if (style.doubtful?.some(Boolean)) {
+    ctx.setLineDash([9 * px, 9 * px]);
+    stroke(ctx, doubtful, 3.4, px, ACCENT);
+    ctx.setLineDash([]);
+  }
 
   // La taille des numéros suit celle des parts à l'écran.
   const part = Math.sqrt(polygonArea(edge) / Math.max(1, plan.labels.length));
@@ -67,6 +88,37 @@ export function drawCuts(ctx: Ctx, m: Mat3, kind: PlateKind, plan: CutPlan, px: 
     ctx.fillStyle = LIGHT;
     ctx.fillText(String(i + 1), p.x, p.y + r * 0.06);
   });
+  if (style.tags) drawTags(ctx, at, style.tags, r, gap, px);
+}
+
+/** Étiquettes sous les numéros. */
+function drawTags(ctx: Ctx, at: readonly Vec2[], tags: readonly (readonly string[])[], r: number, gap: number, px: number): void {
+  const size = Math.max(9 * px, Math.min(13 * px, r * 0.95));
+  ctx.font = `700 ${size}px ${FONT}`;
+  const line = size * 1.18;
+  at.forEach((p, i) => {
+    const text = tags[i] ?? [];
+    if (text.length === 0) return;
+    const w = Math.max(...text.map((t) => ctx.measureText(t).width)) + size * 0.9;
+    const h = line * text.length + size * 0.35;
+    // Bandes étroites : une étiquette sur deux passe au-dessus du numéro.
+    const up = w > gap && i % 2 === 1;
+    const top = up ? p.y - r - 3 * px - h : p.y + r + 3 * px;
+    ctx.beginPath();
+    ctx.roundRect(p.x - w / 2, top, w, h, Math.min(h / 2, size * 0.7));
+    ctx.fillStyle = LIGHT;
+    ctx.fill();
+    ctx.lineWidth = 1.5 * px;
+    ctx.strokeStyle = DARK;
+    ctx.stroke();
+    ctx.fillStyle = '#1b1210';
+    text.forEach((t, k) => ctx.fillText(t, p.x, top + size * 0.2 + line * (k + 0.5)));
+  });
+}
+
+/** Garnitures repérées, en surbrillance. */
+export function drawToppings(ctx: Ctx, masks: readonly HTMLCanvasElement[], x: number, y: number, w: number, h: number): void {
+  for (const mask of masks) ctx.drawImage(mask, x, y, w, h);
 }
 
 export interface HandleMark {
@@ -76,9 +128,12 @@ export interface HandleMark {
 }
 
 /** Contour en cours de correction, avec ses poignées. */
-export function drawEditor(ctx: Ctx, m: Mat3, kind: PlateKind, marks: readonly HandleMark[], px: number): void {
-  const outline = unitOutline(kind);
+export function drawEditor(ctx: Ctx, m: Mat3, outline: readonly Vec2[], marks: readonly HandleMark[], px: number): void {
   if (visible(m, outline)) stroke(ctx, polyline(outline.map((p) => apply(m, p)), true), 3.4, px, ACCENT);
+  drawHandles(ctx, marks, px);
+}
+
+export function drawHandles(ctx: Ctx, marks: readonly HandleMark[], px: number): void {
   for (const { pos, icon, active } of marks) {
     const r = (icon === 'edge' ? 13 : 19) * px * (active ? 1.25 : 1);
     ctx.beginPath();

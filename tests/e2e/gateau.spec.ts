@@ -26,7 +26,7 @@ test('gâteau : grille et bandes ancrées', async ({}, info) => {
   const refFrame = (await referenceFrame(page))!;
   expect(s.plate!.detected).toBe(true);
   expect(s.plate!.kind).toBe('rect');
-  const contour = contourError(scene, refFrame, s.plate!.unitToReference, 'rect');
+  const contour = contourError(scene, refFrame, s.plate!.unitToReference, s.plate!.outline);
   const corners = scene.outlineInImage(refFrame);
   const found = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }].map((p) => apply(s.plate!.unitToReference, p));
   const worst = Math.max(...corners.map((c) => Math.min(...found.map((f) => Math.hypot(f.x - c.x, f.y - c.y))))) / scene.diameter(refFrame);
@@ -66,6 +66,17 @@ test('gâteau : grille et bandes ancrées', async ({}, info) => {
   await expect(page.locator('#count')).toHaveText('13 parts');
   await expect(page.getByRole('radio', { name: 'Grille' })).toBeDisabled();
   await expect(page.getByRole('radio', { name: 'Bandes' })).toHaveAttribute('aria-checked', 'true');
+
+  // Contrôle en bandes, gâteau pas encore coupé : pas de faux résultat, les traits sont à poser.
+  await page.getByRole('button', { name: 'Vérifier' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-phase', 'check', { timeout: 10_000 });
+  await expect(page.locator('#check-score')).toHaveText('?');
+  await shot('6-controle');
+  const doubts = (await state(page)).check!.sure.filter((x) => !x).length;
+  console.log(`[gâteau] contrôle avant la coupe : ${12 - doubts} fausse coupe sur 12`);
+  expect(doubts).toBeGreaterThanOrEqual(11);
+  await page.getByRole('button', { name: 'Terminé' }).tap();
+  await page.waitForFunction(() => (window as any).__app.state().track?.tracking, null, { timeout: 10_000 });
 
   // Sans feuille de partage : aperçu puis téléchargement.
   await page.evaluate(() => Object.assign(navigator, { canShare: undefined, share: undefined }));

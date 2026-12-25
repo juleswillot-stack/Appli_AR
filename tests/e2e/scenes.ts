@@ -1,7 +1,7 @@
 /** Vidéos synthétiques des tests de bout en bout, avec leur vérité terrain. */
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
-import { CAKE, cakeTexture, handheld, PIZZA, pizzaTexture, plainTexture, Scene, type Frame } from '../synth/scene';
+import { CAKE, cakeTexture, handheld, PIZZA, pizzaTexture, plainTexture, Scene, WONKY, type Frame, type Placed } from '../synth/scene';
 
 /** Images calculées. La vidéo les joue à l'endroit puis à l'envers : boucle sans saut. */
 export const FRAMES = 180;
@@ -33,12 +33,31 @@ export const scenes = {
       ...common, plate: CAKE, top: cakeTexture(),
       pose: handheld({ distance: 52, tilt: 5, tiltSwing: 8, roll: 18, drift: 3, alpha0: 74 }),
     }),
+  /** Pizza irrégulière, olives mal réparties, coupée au couteau à partir de l'image 60. */
+  coupee: (placed: Placed[] = []): Scene =>
+    new Scene({
+      plate: WONKY, top: pizzaTexture(900, 5, placed, 0.12), frames: 100,
+      relief: 0.3, gloss: 0.4, distortion: 0.015, noise: 3,
+      cuts: {
+        width: 0.22, from: REAL_CUTS.from,
+        lines: REAL_CUTS.angles.map((t) => ({
+          a: REAL_CUTS.center, b: { x: REAL_CUTS.center.x + 30 * Math.cos(t), y: REAL_CUTS.center.y + 30 * Math.sin(t) },
+        })),
+      },
+      pose: handheld({ distance: 52, tilt: 4, tiltSwing: 7, roll: 16, drift: 2, still: 30 }),
+    }),
   /** Glaçage lisse : visible, mais impossible à suivre. */
   uni: (): Scene =>
     new Scene({
       plate: PIZZA, top: plainTexture(), frames: 40,
       pose: handheld({ distance: 55, tilt: 5, tiltSwing: 4, roll: 8, drift: 2 }),
     }),
+};
+/** Coupes réelles de la pizza irrégulière : six parts, volontairement un peu ratées. */
+export const REAL_CUTS = {
+  center: { x: 0.4, y: -0.3 },
+  angles: [-90, -33, 31, 88, 153, 207].map((d) => (d * Math.PI) / 180),
+  from: 60,
 };
 export type SceneName = keyof typeof scenes;
 
@@ -83,7 +102,11 @@ const DIR = '.cache/e2e';
 /** Chemin de la vidéo y4m ; elle est recalculée seulement si le générateur a changé. */
 export function videoPath(name: SceneName): string {
   const hash = createHash('sha256');
-  for (const f of ['tests/synth/scene.ts', 'tests/synth/camera.ts', 'tests/e2e/scenes.ts']) hash.update(readFileSync(f));
+  for (const f of ['tests/synth/scene.ts', 'tests/synth/camera.ts']) hash.update(readFileSync(f));
+  // Seule la vidéo dont la scène a changé est recalculée.
+  const source = readFileSync('tests/e2e/scenes.ts', 'utf8');
+  hash.update(new RegExp(`  ${name}: \\([^]*?\\n    \\}\\),`).exec(source)![0]);
+  hash.update(JSON.stringify([common, REAL_CUTS, CODE, FPS]));
   return `${DIR}/${name}-${hash.digest('hex').slice(0, 10)}.y4m`;
 }
 

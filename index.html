@@ -59,6 +59,7 @@
       <div class="segmented" role="radiogroup" aria-label="Forme du plat">
         <button id="kind-round" role="radio" aria-checked="true">Rond</button>
         <button id="kind-rect" role="radio" aria-checked="false">Rectangle</button>
+        <button id="kind-free" role="radio" aria-checked="false">Irrégulier</button>
       </div>
       <div class="row">
         <button id="adjust-restart" class="btn ghost">Recommencer</button>
@@ -84,10 +85,69 @@
         </div>
         <button id="quarter" class="btn ghost compact">Tourner 90°</button>
       </div>
+      <div class="row tools">
+        <button id="tool-sizes" class="chip">Tailles</button>
+        <button id="tool-weight" class="chip">Poids</button>
+        <button id="tool-toppings" class="chip">Garniture</button>
+        <button id="tool-check" class="chip">Vérifier</button>
+      </div>
       <div class="row actions">
         <button id="freeze" class="btn ghost">Figer l’image</button>
         <button id="photo" class="btn ghost">Enregistrer la photo</button>
         <button id="restart" class="btn ghost">Recommencer</button>
+      </div>
+    </section>
+
+    <!-- Tailles des parts -->
+    <section id="sizes" class="panel sheet" aria-label="Taille des parts">
+      <div class="stepper small">
+        <button id="part-prev" class="round" aria-label="Part précédente">‹</button>
+        <output id="part-name" aria-live="polite"><b>Part 1</b></output>
+        <button id="part-next" class="round" aria-label="Part suivante">›</button>
+      </div>
+      <div id="size-choice" class="segmented" role="radiogroup" aria-label="Taille de cette part">
+        <button data-size="0.5" role="radio" aria-label="Moitié d’une part">×½</button>
+        <button data-size="1" role="radio" aria-label="Part normale">×1</button>
+        <button data-size="1.5" role="radio" aria-label="Une part et demie">×1,5</button>
+        <button data-size="2" role="radio" aria-label="Part double">×2</button>
+      </div>
+      <div class="row">
+        <button id="sizes-reset" class="btn ghost">Toutes égales</button>
+        <button id="sizes-done" class="btn primary">Terminé</button>
+      </div>
+    </section>
+
+    <!-- Poids des parts -->
+    <section id="weight" class="panel sheet" aria-label="Poids des parts">
+      <div class="row">
+        <label class="field"><span>Poids total (g)</span>
+          <input id="grams" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="ex. 450" autocomplete="off" /></label>
+        <label class="field"><span>kcal pour 100 g</span>
+          <input id="kcal" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="facultatif" autocomplete="off" /></label>
+      </div>
+      <p id="weight-text" class="note" role="status"></p>
+      <div class="row">
+        <button id="weight-clear" class="btn ghost">Effacer</button>
+        <button id="weight-done" class="btn primary">Terminé</button>
+      </div>
+    </section>
+
+    <!-- Garnitures équitables -->
+    <section id="toppings" class="panel sheet" aria-label="Garniture équitable">
+      <p id="toppings-text" class="note" role="status"></p>
+      <div class="row">
+        <button id="toppings-clear" class="btn ghost">Effacer</button>
+        <button id="toppings-done" class="btn primary">Terminé</button>
+      </div>
+    </section>
+
+    <!-- Contrôle après coupe -->
+    <section id="check" class="panel sheet" aria-label="Contrôle après coupe">
+      <div class="score"><b id="check-score">–</b><p id="check-text" role="status"></p></div>
+      <div class="row actions">
+        <button id="check-contour" class="btn ghost">Corriger le contour</button>
+        <button id="check-share" class="btn ghost">Partager</button>
+        <button id="check-done" class="btn primary">Terminé</button>
       </div>
     </section>
 

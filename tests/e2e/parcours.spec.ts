@@ -46,7 +46,7 @@ test('pizza : du démarrage à la photo', async ({}, info) => {
   const refFrame = (await referenceFrame(page))!;
   expect(s.plate!.detected).toBe(true);
   expect(s.plate!.kind).toBe('round');
-  const contour = contourError(scene, refFrame, s.plate!.unitToReference, 'round');
+  const contour = contourError(scene, refFrame, s.plate!.unitToReference, s.plate!.outline);
   console.log(`[e2e] pizza : contour détecté à ${pc(contour)} du diamètre du vrai bord (image ${refFrame}, inclinaison ${s.plate!.tilt?.toFixed(1)}°, réelle ${scene.tilt(refFrame).toFixed(1)}°)`);
   expect(contour).toBeLessThan(0.02);
   await shot('3-contour');
@@ -69,11 +69,11 @@ test('pizza : du démarrage à la photo', async ({}, info) => {
   const right = { x: Math.min(edge.x, 371), y: edge.y };
   await drag(right, -40, 0);
   const moved = (await state(page)).plate!.unitToReference;
-  expect(contourError(scene, refFrame, moved, 'round')).toBeGreaterThan(0.02);
+  expect(contourError(scene, refFrame, moved, s.plate!.outline)).toBeGreaterThan(0.02);
   await shot('5-poignee');
   await drag({ x: right.x - 40, y: right.y }, 40, 0);
   const restored = (await state(page)).plate!.unitToReference;
-  expect(contourError(scene, refFrame, restored, 'round')).toBeLessThan(0.02);
+  expect(contourError(scene, refFrame, restored, s.plate!.outline)).toBeLessThan(0.02);
 
   await page.getByRole('button', { name: 'Valider' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-phase', 'live');

@@ -3,7 +3,6 @@ import type { Page } from '@playwright/test';
 import { videoToScreen } from '../../src/coords';
 import type { CutPlan } from '../../src/geometry/cuts';
 import { apply, polygonArea, type Mat3, type Vec2 } from '../../src/geometry/mat3';
-import { unitOutline } from '../../src/geometry/plate';
 import type { Scene } from '../synth/scene';
 import { CODE } from './scenes';
 
@@ -14,10 +13,15 @@ export interface AppState {
   shortSide: number;
   parts: number;
   plan: CutPlan | null;
-  plate: { kind: 'round' | 'rect'; size: { w: number; h: number }; tilt: number | null; detected: boolean; unitToReference: Mat3 } | null;
+  plate: { kind: 'round' | 'rect' | 'free'; outline: Vec2[]; size: { w: number; h: number }; tilt: number | null; detected: boolean; unitToReference: Mat3 } | null;
   track: { tracking: boolean; confidence: number; ms: number; relocalized: boolean } | null;
   unitToVideo: Mat3 | null;
   video: { w: number; h: number };
+  sizes: number[];
+  turn: number;
+  toppings: number[];
+  check: { tracked: boolean; sure: boolean[]; measure: { each: number[]; spread: number } | null } | null;
+  grips: { id: 'center' | { line: number; end: 'a' | 'b' }; pos: Vec2 }[];
 }
 
 /** Une image affichée : numéro de l'image d'origine et position des lignes. */
@@ -186,9 +190,9 @@ export function realAreaSpread(scene: Scene, frame: number, unitToVideo: Mat3, p
 }
 
 /** Écart moyen entre le contour proposé et le vrai bord du dessus, en fraction du diamètre. */
-export function contourError(scene: Scene, frame: number, unitToRef: Mat3, kind: 'round' | 'rect'): number {
+export function contourError(scene: Scene, frame: number, unitToRef: Mat3, outline: readonly Vec2[]): number {
   const real = scene.outlineInImage(frame);
-  const pts = unitOutline(kind).map((p) => apply(unitToRef, p));
+  const pts = outline.map((p) => apply(unitToRef, p));
   let sum = 0;
   for (const p of pts) {
     let best = Infinity;

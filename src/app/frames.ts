@@ -94,12 +94,16 @@ export class FrameGrabber {
 
   /** Copie indépendante de l'image affichée (référence, image figée). */
   snapshot(): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = this.buffer.width;
-    c.height = this.buffer.height;
-    context(c, { alpha: false }).drawImage(this.buffer, 0, 0);
-    return c;
+    return copyCanvas(this.buffer);
   }
+}
+
+export function copyCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = source.width;
+  c.height = source.height;
+  context(c, { alpha: false }).drawImage(source, 0, 0);
+  return c;
 }
 
 /** iOS limite la mémoire totale des canevas : on la rend tout de suite. */

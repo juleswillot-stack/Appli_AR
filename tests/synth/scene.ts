@@ -84,7 +84,16 @@ function valueNoise(seed: number, cells: number): (u: number, v: number) => numb
     0.55 * one(u * cells, v * cells) + 0.3 * one(u * cells * 2.1, v * cells * 2.1) + 0.15 * one(u * cells * 4.3, v * cells * 4.3);
 }
 
-export function pizzaTexture(size = 900, seed = 3): Texture {
+/** Garniture posée sur la texture : position et rayon en fraction de la texture. */
+export interface Placed {
+  kind: 'pepperoni' | 'olive' | 'basilic' | 'herbe';
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** `placed` reçoit la vérité terrain ; `lopsided` tasse les olives d'un côté (0 à 1). */
+export function pizzaTexture(size = 900, seed = 3, placed: Placed[] = [], lopsided = 0): Texture {
   const rand = rng(seed);
   const noise = valueNoise(seed + 1, 14);
   const t = new Texture(size).fill((x, y) => {
@@ -97,22 +106,23 @@ export function pizzaTexture(size = 900, seed = 3): Texture {
     const cheese = Math.min(1, Math.max(0, (n - 0.42) * 6));
     return [186 + cheese * 52, 62 + cheese * 130, 36 + cheese * 66];
   });
-  const put = (count: number, rMin: number, rMax: number, color: Rgb, rough: number, alpha = 1): void => {
+  const put = (kind: Placed['kind'], count: number, rMin: number, rMax: number, color: Rgb, rough: number, alpha = 1): void => {
     for (let i = 0; i < count; i++) {
-      const a = rand() * 2 * Math.PI;
+      const a = rand() * 2 * Math.PI * (kind === 'olive' ? 1 - lopsided : 1);
       const d = Math.sqrt(rand()) * 0.4 * size;
       const jitter = (c: number): number => c * (0.85 + 0.3 * rand());
+      const r = (rMin + (rMax - rMin) * rand()) * size;
+      placed.push({ kind, x: 0.5 + (d * Math.cos(a)) / size, y: 0.5 + (d * Math.sin(a)) / size, r: r / size });
       t.blob(
-        size / 2 + d * Math.cos(a), size / 2 + d * Math.sin(a),
-        (rMin + (rMax - rMin) * rand()) * size,
+        size / 2 + d * Math.cos(a), size / 2 + d * Math.sin(a), r,
         [jitter(color[0]), jitter(color[1]), jitter(color[2])], rough, rand, alpha,
       );
     }
   };
-  put(17, 0.042, 0.052, [168, 40, 30], 0.06); // pepperoni
-  put(22, 0.012, 0.022, [38, 32, 30], 0.2); // olives
-  put(18, 0.018, 0.034, [62, 104, 44], 0.45); // basilic
-  put(90, 0.004, 0.009, [96, 52, 28], 0.4, 0.8); // herbes, grillé
+  put('pepperoni', 17, 0.042, 0.052, [168, 40, 30], 0.06); // pepperoni
+  put('olive', 22, 0.012, 0.022, [38, 32, 30], 0.2); // olives
+  put('basilic', 18, 0.018, 0.034, [62, 104, 44], 0.45); // basilic
+  put('herbe', 90, 0.004, 0.009, [96, 52, 28], 0.4, 0.8); // herbes, grillé
   return t;
 }
 
@@ -161,8 +171,12 @@ export function tableTexture(size = 900, seed = 21): Texture {
 }
 
 export type Plate =
-  | { kind: 'round'; radius: number; height: number }
+  | { kind: 'round'; radius: number; height: number; wobble?: [size: number, waves: number, phase: number][] }
   | { kind: 'rect'; w: number; h: number; height: number };
+
+/** Rayon du bord dans la direction `t` : pizza irrégulière si `wobble` est donné. */
+export const edgeAt = (p: Extract<Plate, { kind: 'round' }>, t: number): number =>
+  p.radius * (p.wobble ?? []).reduce((s, [size, waves, phase]) => s + size * Math.cos(waves * t + phase), 1);
 
 export interface HandEvent {
   /** Images de début et de fin. */
@@ -195,6 +209,8 @@ export interface SceneOptions {
   distortion?: number;
   /** Reflets brillants qui se déplacent avec le point de vue (0 à 1). */
   gloss?: number;
+  /** Coupes au couteau, en cm sur le dessus du plat, visibles à partir de l'image `from`. */
+  cuts?: { lines: { a: Vec2; b: Vec2 }[]; width: number; from?: number; color?: Rgb };
   /** Écartement des parts en cm à l'image i (le plat est en train d'être coupé). */
   gap?: { slices: number; at: (i: number) => number };
 }
@@ -310,7 +326,8 @@ export class Scene {
     if (p.kind === 'round') {
       return Array.from({ length: 180 }, (_, k) => {
         const t = (k / 180) * 2 * Math.PI;
-        return { x: p.radius * Math.cos(t), y: p.radius * Math.sin(t) };
+        const r = edgeAt(p, t);
+        return { x: r * Math.cos(t), y: r * Math.sin(t) };
       });
     }
     return [
@@ -353,7 +370,7 @@ export class Scene {
     const toTable = invert(planeToImage(pose, this.K, 0));
     const inside = (x: number, y: number): boolean =>
       plate.kind === 'round'
-        ? x * x + y * y <= plate.radius * plate.radius
+        ? Math.hypot(x, y) <= (plate.wobble ? edgeAt(plate, Math.atan2(y, x)) : plate.radius)
         : Math.abs(x) <= plate.w / 2 && Math.abs(y) <= plate.h / 2;
     const sx = plate.kind === 'round' ? 2 * plate.radius : plate.w;
     const sy = plate.kind === 'round' ? 2 * plate.radius : plate.h;
@@ -380,6 +397,7 @@ export class Scene {
     const gloss = o.gloss ?? 0;
     const slices = o.gap?.slices ?? 0;
     const gap = o.gap ? o.gap.at(i) : 0;
+    const knife = o.cuts && i >= (o.cuts.from ?? 0) ? o.cuts : null;
     const k1 = o.distortion ?? 0;
     const cx = w / 2;
     const cy = h / 2;
@@ -436,7 +454,23 @@ export class Scene {
             out[1] = 42;
             out[2] = 30;
             shine = 0;
-          } else sample(top, px / sx + 0.5, py / sy + 0.5);
+          } else {
+            // Pizza irrégulière : la croûte suit le bord.
+            const k = plate.kind === 'round' && plate.wobble ? plate.radius / edgeAt(plate, Math.atan2(py, px)) : 1;
+            sample(top, (px * k) / sx + 0.5, (py * k) / sy + 0.5);
+          }
+          if (knife) {
+            let near = Infinity;
+            for (const { a, b } of knife.lines) {
+              const ex = b.x - a.x;
+              const ey = b.y - a.y;
+              const f = Math.max(0, Math.min(1, ((px - a.x) * ex + (py - a.y) * ey) / (ex * ex + ey * ey)));
+              near = Math.min(near, Math.hypot(px - a.x - f * ex, py - a.y - f * ey));
+            }
+            // Fente aux bords doux, qui laisse voir la planche.
+            const depth = Math.min(1, Math.max(0, (knife.width / 2 - near) / 0.05 + 0.5));
+            for (const c of [0, 1, 2] as const) out[c] = out[c] * (1 - depth) + (knife.color ?? [58, 42, 30])[c] * depth;
+          }
           acc[k]! += out[0] + shine;
           acc[k + 1]! += out[1] + shine;
           acc[k + 2]! += out[2] + shine;
@@ -562,5 +596,9 @@ export function toRgba(f: Frame): Uint8ClampedArray {
 }
 
 export const PIZZA: Plate = { kind: 'round', radius: 15, height: 1.5 };
+/** Pizza maison : bosse d'un côté, creux de l'autre (rayon de 12,6 à 17 cm environ). */
+export const WONKY: Plate = {
+  kind: 'round', radius: 15, height: 1.5, wobble: [[0.07, 1, 0.6], [0.05, 3, 1.1], [0.025, 5, 2.4]],
+};
 export const CAKE: Plate = { kind: 'rect', w: 24, h: 17, height: 5 };
 export { DEG };

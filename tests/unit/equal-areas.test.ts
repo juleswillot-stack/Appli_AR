@@ -65,6 +65,7 @@ function realAreas(shape: PlateShape, o: CutOptions, toWorld: Mat3, plate: Vec2[
       }, 0);
     });
   }
+  if (shape.kind !== 'rect') throw new Error('rectangle attendu');
   const { w, h } = rectSize(shape);
   const { cols, rows } = gridFactors(o.parts, w, h, o.layout);
   const areas: number[] = [];
@@ -116,7 +117,7 @@ function worstSpread(c: Case): { spread: number; tilt: number } {
   const rectify = c.noSensors
     ? IDENTITY
     : rectification(intrinsics(W, H), planeNormalInCamera(downFromOrientation(c.beta + e, c.gamma - e), 0));
-  const fit = fitShapes(cv, contour, rectify, W, H, apply(toImage, { x: 0, y: 0 }));
+  const fit = fitShapes(cv, { hull: contour, edge: contour, solidity: 1 }, rectify, W, H, apply(toImage, { x: 0, y: 0 }));
   expect(fit).not.toBeNull();
   expect(fit!.best).toBe(c.real.kind);
   const shape = c.real.kind === 'round' ? fit!.round! : fit!.rect!;

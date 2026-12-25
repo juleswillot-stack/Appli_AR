@@ -1,8 +1,10 @@
 /// <reference lib="webworker" />
 /** Web Worker : tout le calcul OpenCV se fait ici, jamais sur le fil de l'interface. */
 import { describeError, initOpenCv, scoped, type CV, type Mat, type OpenCvFactory } from './cv';
+import { detectCuts } from './cutlines';
 import { contourFromMask, fitShapes } from './fit';
 import type { Answer, Envelope, ImagePayload, Replies, Request } from './protocol';
+import { findTopping } from './toppings';
 import { PlateTracker } from './tracker';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -42,7 +44,7 @@ async function handle(r: Request): Promise<Replies[keyof Replies]> {
       const contour = contourFromMask(cv, new Uint8Array(r.mask), r.w, r.h, r.touch);
       return {
         hull: contour?.hull ?? null,
-        fit: contour ? fitShapes(cv, contour.hull, r.rectify, r.w, r.h, r.touch) : null,
+        fit: contour ? fitShapes(cv, contour, r.rectify, r.w, r.h, r.touch) : null,
       };
     }
     case 'lock': {
@@ -53,6 +55,10 @@ async function handle(r: Request): Promise<Replies[keyof Replies]> {
       const { cv, tracker } = ready();
       return withGray(cv, r, (gray) => tracker.track(gray));
     }
+    case 'cuts':
+      return detectCuts(new Uint8Array(r.rgba), r.w, r.h, r.unitToImage, r.outline, r.candidates, r.anyRotation);
+    case 'topping':
+      return findTopping(new Uint8Array(r.rgba), r.w, r.h, r.polygon, r.touch);
     case 'unlock':
       tracker?.clear();
       return null;

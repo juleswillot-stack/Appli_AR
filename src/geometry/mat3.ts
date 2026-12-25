@@ -204,3 +204,42 @@ export function clipConvex(subject: readonly Vec2[], clip: readonly Vec2[]): Vec
   }
   return out;
 }
+
+/** Enveloppe convexe (chaîne monotone d'Andrew). */
+export function convexHull(points: readonly Vec2[]): Vec2[] {
+  const pts = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (pts.length < 4) return pts;
+  const half = (list: Vec2[]): Vec2[] => {
+    const out: Vec2[] = [];
+    for (const p of list) {
+      while (out.length > 1) {
+        const a = out[out.length - 2]!;
+        const b = out[out.length - 1]!;
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(pts), ...half(pts.reverse())];
+}
+
+/** Garde la partie du polygone située du côté de `inside` par rapport à la droite pq. */
+export function clipByLine(poly: readonly Vec2[], p: Vec2, q: Vec2, inside: Vec2): Vec2[] {
+  const side = (r: Vec2): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const s = Math.sign(side(inside)) || 1;
+  const out: Vec2[] = [];
+  poly.forEach((c, k) => {
+    const n = poly[(k + 1) % poly.length]!;
+    const a = s * side(c);
+    const b = s * side(n);
+    if (a >= 0) out.push(c);
+    if (a >= 0 !== b >= 0) {
+      const t = a / (a - b);
+      out.push({ x: c.x + (n.x - c.x) * t, y: c.y + (n.y - c.y) * t });
+    }
+  });
+  return out;
+}

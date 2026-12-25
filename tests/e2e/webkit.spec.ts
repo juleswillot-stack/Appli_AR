@@ -87,7 +87,7 @@ test('iPhone 16 (WebKit) : chargement, autorisations, contour, lignes ancrées',
   const refFrame = (await referenceFrame(page))!;
   expect(s.plate!.detected).toBe(true);
   expect(s.plate!.kind).toBe('round');
-  const contour = contourError(scene, refFrame, s.plate!.unitToReference, 'round');
+  const contour = contourError(scene, refFrame, s.plate!.unitToReference, s.plate!.outline);
   expect(contour).toBeLessThan(0.02);
   expect(Math.abs(s.plate!.tilt! - scene.tilt(refFrame))).toBeLessThan(2.5);
   await page.screenshot({ path: `${SHOTS}/webkit-2-contour.png` });

@@ -206,8 +206,20 @@ button {
 body[data-phase='aim'] #aim,
 body[data-phase='adjust'] #adjust,
 body[data-phase='live'] #cut,
-body[data-phase='frozen'] #cut {
+body[data-phase='frozen'] #cut,
+body[data-tool='sizes'] #sizes,
+body[data-tool='weight'] #weight,
+body[data-phase='toppings'] #toppings,
+body[data-phase='check'] #check {
   display: grid;
+}
+body[data-tool='sizes'] #cut,
+body[data-tool='weight'] #cut {
+  display: none;
+}
+/* Le clavier du téléphone ne doit pas cacher les champs. */
+#weight {
+  bottom: var(--keyboard, 0px);
 }
 #aim {
   justify-content: start;
@@ -228,6 +240,80 @@ body[data-phase='frozen'] #cut {
 .actions .btn {
   padding: 8px 6px;
   font-size: 0.92rem;
+}
+.chip {
+  min-height: 48px;
+  padding: 4px 2px;
+  border-radius: 14px;
+  border: 1.5px solid var(--four-3);
+  background: transparent;
+  color: var(--creme);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.chip:active {
+  background: var(--four-3);
+}
+.chip.on {
+  border-color: var(--miel);
+  color: var(--miel);
+}
+.tools {
+  gap: 8px;
+}
+.note {
+  min-height: 2.8em;
+  padding: 2px 4px;
+  color: var(--creme-2);
+  font-size: 0.98rem;
+  text-wrap: pretty;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.88rem;
+  color: var(--creme-2);
+}
+.field input {
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--creme);
+  color: var(--four);
+  /* 17 px : sous 16 px, Safari zoome sur le champ. */
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.field input::placeholder {
+  color: #8d7a68;
+  font-weight: 500;
+}
+.score {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+}
+.score b {
+  flex: 0 0 auto;
+  min-width: 92px;
+  text-align: center;
+  font-size: 2.3rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.score p {
+  color: var(--creme-2);
+  font-size: 0.95rem;
+  line-height: 1.32;
+  text-wrap: pretty;
 }
 .segmented {
   display: flex;
@@ -251,6 +337,13 @@ body[data-phase='frozen'] #cut {
 .segmented button:disabled {
   opacity: 0.4;
 }
+#cut .round {
+  width: 60px;
+  height: 60px;
+}
+#cut {
+  gap: 8px;
+}
 .stepper {
   display: flex;
   align-items: center;
@@ -265,6 +358,15 @@ body[data-phase='frozen'] #cut {
   font-size: 2.3rem;
   font-weight: 600;
   line-height: 1;
+}
+.small .round {
+  width: 52px;
+  height: 52px;
+  font-size: 2rem;
+}
+#part-name {
+  color: var(--creme);
+  font-size: 1.2rem;
 }
 .round:disabled {
   opacity: 0.35;

@@ -50,6 +50,12 @@ export class VisionClient {
   track(image: ImagePayload): Promise<Replies['track']> {
     return this.send<'track'>({ type: 'track', ...image }, [image.rgba]);
   }
+  cuts(image: ImagePayload, o: Omit<Extract<Request, { type: 'cuts' }>, 'type' | keyof ImagePayload>): Promise<Replies['cuts']> {
+    return this.send<'cuts'>({ type: 'cuts', ...o, ...image }, [image.rgba]);
+  }
+  topping(image: ImagePayload, polygon: Vec2[], touch: Vec2): Promise<Replies['topping']> {
+    return this.send<'topping'>({ type: 'topping', polygon, touch, ...image }, [image.rgba]);
+  }
   unlock(): Promise<null> {
     return this.send<'unlock'>({ type: 'unlock' });
   }

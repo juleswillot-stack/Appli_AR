@@ -1,17 +1,18 @@
 /** Enregistrement de la photo : menu de partage de l'iPhone, sinon téléchargement. */
 import type { Size } from '../coords';
 import type { CutPlan } from '../geometry/cuts';
-import type { Mat3 } from '../geometry/mat3';
-import type { PlateKind } from '../geometry/plate';
+import type { Mat3, Vec2 } from '../geometry/mat3';
 import { releaseCanvas } from './frames';
-import { drawCuts } from './overlay';
+import { drawCuts, type CutStyle } from './overlay';
 
 export async function composePhoto(
   source: HTMLCanvasElement,
   size: Size,
   unitToVideo: Mat3,
-  kind: PlateKind,
+  outline: readonly Vec2[],
   plan: CutPlan,
+  style: CutStyle = {},
+  caption = '',
 ): Promise<File> {
   const canvas = document.createElement('canvas');
   canvas.width = size.w;
@@ -19,7 +20,20 @@ export async function composePhoto(
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Canvas 2D indisponible');
   ctx.drawImage(source, 0, 0, size.w, size.h);
-  drawCuts(ctx, unitToVideo, kind, plan, Math.min(size.w, size.h) / 390);
+  const px = Math.min(size.w, size.h) / 390;
+  drawCuts(ctx, unitToVideo, outline, plan, px, style);
+  if (caption) {
+    ctx.font = `800 ${22 * px}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = Math.min(size.w - 24 * px, ctx.measureText(caption).width + 40 * px);
+    ctx.beginPath();
+    ctx.roundRect((size.w - w) / 2, size.h - 78 * px, w, 50 * px, 25 * px);
+    ctx.fillStyle = 'rgba(27, 18, 16, 0.86)';
+    ctx.fill();
+    ctx.fillStyle = '#fff3df';
+    ctx.fillText(caption, size.w / 2, size.h - 53 * px, w - 24 * px);
+  }
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
   releaseCanvas(canvas);
   if (!blob) throw new Error('La photo n’a pas pu être créée');

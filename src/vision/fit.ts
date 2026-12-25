@@ -3,6 +3,7 @@ import type { CV } from './cv';
 import { scoped } from './cv';
 import {
   apply,
+  centroid,
   clipConvex,
   dist,
   polygonArea,
@@ -13,14 +14,18 @@ import {
 import {
   unitOutline,
   unitToRectified,
+  type FreeShape,
   type PlateKind,
   type RectShape,
   type RoundShape,
 } from '../geometry/plate';
+import { deviations, piecesOf, rayHit } from '../geometry/cuts';
 
 export interface MaskContour {
   /** Enveloppe convexe, en pixels de l'image d'analyse. */
   hull: Vec2[];
+  /** Bord exact du masque, creux compris. */
+  edge: Vec2[];
   /** Part de l'image occupée. */
   areaRatio: number;
   /** Aire du contour / aire de son enveloppe convexe (1 = forme pleine et convexe). */
@@ -73,10 +78,12 @@ export function contourFromMask(
     const hull: Vec2[] = [];
     for (let i = 0; i < hullMat.rows; i++) hull.push({ x: d[i * 2]!, y: d[i * 2 + 1]! });
     if (hull.length < 5) return null;
+    const e = contour.data32S;
+    const edge = Array.from({ length: contour.rows }, (_, i) => ({ x: e[i * 2]!, y: e[i * 2 + 1]! }));
     const areaRatio = bestArea / (w * h);
     const solidity = bestArea / Math.max(1, polygonArea(hull));
     if (areaRatio < 0.01 || areaRatio > 0.93 || solidity < 0.75) return null;
-    return { hull, areaRatio, solidity };
+    return { hull, edge, areaRatio, solidity };
   });
 }
 
@@ -251,6 +258,68 @@ export function fitRect(cv: CV, pts: readonly Vec2[]): RectShape | null {
   return polygonArea(o) > 100 ? { kind: 'rect', corners: o } : null;
 }
 
+const FREE_SAMPLES = 120;
+
+/**
+ * Vrai bord du plat, dans le plan redressé : un rayon tous les 3°, à peine lissé. Là où le
+ * plat sort de l'image, le bord est complété par l'ellipse (ou par les rayons voisins).
+ */
+export function fitFree(
+  edge: readonly Vec2[], rectify: Mat3, round: RoundShape | null, w: number, h: number,
+): FreeShape | null {
+  if (edge.length < 24) return null;
+  const poly = resample(edge, 480);
+  const flat = poly.map((p) => apply(rectify, p));
+  const margin = Math.max(2, Math.min(w, h) * 0.006);
+  const cut = poly.map((p) => p.x <= margin || p.y <= margin || p.x >= w - 1 - margin || p.y >= h - 1 - margin);
+  const truncated = cut.some(Boolean);
+  if (truncated && !round) return null;
+  const center = truncated ? round!.center : centroid(flat);
+  if (!pointInPolygon(center, flat)) return null;
+  const base = round && unitOutline('round', 180).map((p) => apply(unitToRectified(round), p));
+  const lengths = Array.from({ length: FREE_SAMPLES }, (_, k) => {
+    const t = (k / FREE_SAMPLES) * 2 * Math.PI;
+    const hit = rayHit(flat, center, t);
+    if (truncated) {
+      let near = 0;
+      flat.forEach((p, i) => {
+        if (dist(p, hit) < dist(flat[near]!, hit)) near = i;
+      });
+      if (cut[near] && base) return dist(center, rayHit(base, center, t));
+    }
+    return dist(center, hit);
+  });
+  const soft = lengths.map((_, k) => {
+    const at = (d: number): number => lengths[(k + d + FREE_SAMPLES) % FREE_SAMPLES]!;
+    return 0.4 * at(0) + 0.24 * (at(1) + at(-1)) + 0.06 * (at(2) + at(-2));
+  });
+  const R = soft.reduce((a, b) => a + b, 0) / FREE_SAMPLES;
+  if (!(R > 4)) return null;
+  return { kind: 'free', center, u: { x: R, y: 0 }, v: { x: 0, y: R }, radii: soft.map((r) => r / R) };
+}
+
+/** Écart d'aire entre 8 parts si l'on coupait ce plat irrégulier comme une ellipse. */
+export function unevenness(free: FreeShape, round: RoundShape): number {
+  const m = unitToRectified(free);
+  const outline = free.radii.map((r, k) => {
+    const t = (k / free.radii.length) * 2 * Math.PI;
+    return apply(m, { x: r * Math.cos(t), y: r * Math.sin(t) });
+  });
+  if (!pointInPolygon(round.center, outline)) return 1;
+  const dir = Math.sign(round.u.x * round.v.y - round.u.y * round.v.x) || 1;
+  const worst = [0, 0.5].map((shift) => {
+    const angles = Array.from({ length: 8 }, (_, i) => {
+      const t = ((dir * i + shift) / 8) * 2 * Math.PI;
+      const { u, v } = round;
+      return Math.atan2(u.y * Math.cos(t) + v.y * Math.sin(t), u.x * Math.cos(t) + v.x * Math.sin(t));
+    });
+    const areas = piecesOf({ kind: 'radial', center: round.center, angles }, outline).map(polygonArea);
+    const total = areas.reduce((a, b) => a + b, 0);
+    return deviations(areas.map((a) => a / total), areas.map(() => 1 / 8)).spread;
+  });
+  return Math.max(...worst);
+}
+
 /** Intersection sur union de deux polygones convexes. */
 export function convexIou(a: readonly Vec2[], b: readonly Vec2[]): number {
   const out = clipConvex(a, b);
@@ -261,21 +330,28 @@ export function convexIou(a: readonly Vec2[], b: readonly Vec2[]): number {
 export interface FitResult {
   round: RoundShape | null;
   rect: RectShape | null;
+  free: FreeShape | null;
+  /** Écart entre parts que donnerait l'ellipse sur le vrai bord. */
+  uneven: number;
   /** Forme qui épouse le mieux le contour. */
   best: PlateKind;
   /** Recouvrement contour / forme retenue. */
   iou: number;
 }
 
+/** Au-delà, le vrai bord est proposé d'office. En dessous, l'ellipse est plus robuste. */
+const UNEVEN_LIMIT = 0.08;
+
 /** Ajuste rond ET rectangle dans le plan redressé, et propose le meilleur des deux. */
 export function fitShapes(
   cv: CV,
-  hull: readonly Vec2[],
+  contour: Pick<MaskContour, 'hull' | 'edge' | 'solidity'>,
   rectify: Mat3,
   w: number,
   h: number,
   touch: Vec2,
 ): FitResult | null {
+  const { hull } = contour;
   const image = usableContour(hull, w, h);
   // Plus de la moitié du contour hors champ : on ne peut pas deviner le reste.
   if (image.length < 120) return null;
@@ -294,5 +370,10 @@ export function fitShapes(
   const sRect = score(rect);
   const iou = Math.max(sRound, sRect);
   if (iou < 0.8) return null;
-  return { round, rect, best: sRect > sRound ? 'rect' : 'round', iou };
+  const free = fitFree(contour.edge, rectify, round, w, h);
+  const uneven = free && round ? unevenness(free, round) : 0;
+  let best: PlateKind = sRect > sRound ? 'rect' : 'round';
+  // Bord franchement irrégulier : l'ellipse donnerait des parts visiblement inégales.
+  if (best === 'round' && free && uneven > UNEVEN_LIMIT && contour.solidity > 0.95) best = 'free';
+  return { round, rect, free, uneven, best, iou };
 }
