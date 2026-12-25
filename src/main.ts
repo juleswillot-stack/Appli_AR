@@ -1,12 +1,9 @@
 import './styles.css';
 import { App } from './app/app';
-import { installErrorCapture, reportError } from './app/errors';
+import { installErrorCapture } from './app/errors';
+import { installUpdates } from './app/update';
 
 installErrorCapture();
 new App();
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker
-    .register('./sw.js', { scope: './' })
-    .catch((e) => reportError('service worker', e));
-}
+if (import.meta.env.PROD) installUpdates();

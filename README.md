@@ -57,7 +57,25 @@ Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». **Ouvre une pr
 une connexion** : iOS sépare la mémoire de Safari et celle de l'application installée, qui doit donc
 télécharger une fois ses 26 Mo. Quand l'accueil affiche « Prête, même sans connexion. », c'est bon.
 
-## Publier sur GitHub Pages
+## Mettre en ligne pour tout le monde (Cloudflare Pages, gratuit)
+
+Le dépôt peut rester privé. Rien n'est en ligne tant que tu n'as pas cliqué sur « Save and Deploy ».
+
+1. Sur le tableau de bord Cloudflare : Workers & Pages › Create application › **Pages** › Connect to Git, puis
+   choisis ce dépôt.
+2. Réglages : Production branch `main`, Framework preset `None`, Build command `npm run build`, Build output
+   directory `dist`.
+3. **Save and Deploy**. L'adresse est `https://<nom du projet>.pages.dev`.
+4. Settings › Builds › Preview branch : **None**. Sans cela, chaque version d'essai a aussi son adresse publique.
+
+**Mises à jour.** Ce qui arrive sur `main` est publié tout seul : il faut donc passer les tests avant. Chez les
+utilisateurs, la nouvelle version se télécharge en arrière-plan à l'ouverture, puis s'affiche. Une découpe en cours
+n'est jamais interrompue. Pour revenir en arrière : Deployments › version précédente › Rollback.
+
+`public/_headers` règle le cache et la sécurité. `public/404.html` évite que Cloudflare réponde par la page d'accueil
+quand un fichier manque.
+
+## Autre possibilité : GitHub Pages
 
 Rien n'est publié automatiquement. Quand tu le décides :
 
@@ -162,4 +180,5 @@ VoiceOver lit « Figer l'image », « Enregistrer la photo » et « Corriger le 
 
 ## Licences
 
-OpenCV.js, MediaPipe et le modèle `magic_touch` sont sous licence Apache 2.0.
+OpenCV.js, MediaPipe et le modèle `magic_touch` sont sous licence Apache 2.0. Le texte est dans
+`public/licences.txt`, publié avec l'application.

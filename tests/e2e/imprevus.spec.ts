@@ -173,3 +173,55 @@ test('hors ligne, dans un sous-dossier comme sur GitHub Pages', async ({}, info)
   expect(errors).toEqual([]);
   await browser.close();
 });
+
+test('nouvelle version : installée toute seule, jamais pendant une découpe', async ({}, info) => {
+  let release = 1;
+  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url!, 'http://x').pathname);
+    const file = join('dist', path === '/' ? 'index.html' : path);
+    // Comme Cloudflare Pages : `_headers` n'est pas servi.
+    if (path === '/_headers' || !existsSync(file)) return void res.writeHead(404).end();
+    let body: Buffer | string = readFileSync(file);
+    if (path === '/sw.js') body = `${body}\n// version ${release}`.replace("'application-' +", `'application-${release}-' +`);
+    if (path === '/') body = String(body).replace('<html ', `<html data-release="${release}" `);
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(body);
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const browser = await chromium.launch();
+  const page = await (await browser.newContext(info.project.use)).newPage();
+  let loads = 0;
+  page.on('load', () => loads++);
+  await page.goto(`http://localhost:${(server.address() as AddressInfo).port}/`);
+  const html = page.locator('html');
+  await expect(page.locator('#engine-text')).toHaveText('Prête, même sans connexion.', { timeout: 30_000 });
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  expect(loads, 'pas de rechargement à la première visite').toBe(1);
+
+  // L'application revient au premier plan : elle demande s'il y a du nouveau.
+  const wake = (): Promise<unknown> => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  release = 2;
+  await wake();
+  await expect(html).toHaveAttribute('data-release', '2', { timeout: 15_000 });
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(1000);
+  expect(loads, 'un seul rechargement, pas de boucle').toBe(2);
+
+  // En pleine découpe, la version suivante attend le retour à l'accueil.
+  await page.evaluate(() => (document.body.dataset.phase = 'live'));
+  release = 3;
+  const swapped = page.evaluate(
+    () => new Promise<void>((r) => navigator.serviceWorker.addEventListener('controllerchange', () => r(), { once: true })),
+  );
+  await wake();
+  await swapped;
+  await page.waitForTimeout(500);
+  await expect(html).toHaveAttribute('data-release', '2');
+  await page.evaluate(() => (document.body.dataset.phase = 'home'));
+  await expect(html).toHaveAttribute('data-release', '3', { timeout: 15_000 });
+  await browser.close();
+  await new Promise((r) => {
+    server.close(r);
+    server.closeAllConnections();
+  });
+});

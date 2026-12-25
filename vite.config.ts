@@ -25,6 +25,9 @@ const CSP = [
 /** Fichiers que la page met elle-même en cache, avec une barre de progression (assets.ts). */
 const HEAVY = /\.(wasm|tflite)$|(opencv|vision_wasm_internal)-[\w-]+\.js$/;
 
+/** Pour l'hébergeur ou la forme. `_headers` n'est pas servi : le demander ferait échouer tout le cache. */
+const NOT_CACHED = new Set(['_headers', '404.html', 'licences.txt']);
+
 function pwa(): Plugin {
   return {
     name: 'pwa',
@@ -42,7 +45,7 @@ function pwa(): Plugin {
         if (name !== 'index.html') shell.push(`./${name}`);
       }
       for (const entry of readdirSync('public', { recursive: true, withFileTypes: true })) {
-        if (!entry.isFile()) continue;
+        if (!entry.isFile() || NOT_CACHED.has(entry.name)) continue;
         const path = `${entry.parentPath}/${entry.name}`;
         hash.update(path).update(readFileSync(path));
         shell.push(`./${path.replace(/^public\//, '')}`);

@@ -1,0 +1,14 @@
+# Réglages lus par Cloudflare Pages (ce fichier n'est pas servi aux visiteurs).
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+
+# Chaque nom contient une empreinte : un même nom ne change jamais de contenu.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Toujours redemandé : c'est lui qui annonce une nouvelle version.
+/sw.js
+  Cache-Control: no-cache
