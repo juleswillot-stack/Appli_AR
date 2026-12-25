@@ -83,32 +83,3 @@ export function setButton(id: string, icon: string, text: string, label = text):
   el.querySelector('span')!.textContent = text;
   el.setAttribute('aria-label', label);
 }
-
-/** Pizza de l'accueil : huit parts égales, la première déjà servie. */
-export function drawHero(): void {
-  const ns = 'http://www.w3.org/2000/svg';
-  const group = document.getElementById('hero-slices')!;
-  const add = (parent: Element, tag: string, attrs: Record<string, string | number>): Element => {
-    const el = document.createElementNS(ns, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-    parent.append(el);
-    return el;
-  };
-  const N = 8;
-  const R = 215;
-  for (let i = 0; i < N; i++) {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / N;
-    const b = a + (2 * Math.PI) / N;
-    const mid = (a + b) / 2;
-    const gap = i === 0 ? 24 : 3;
-    const slice = add(group, 'g', {
-      class: 'slice',
-      style: `--i:${i};transform:translate(${gap * Math.cos(mid)}px,${gap * Math.sin(mid)}px)`,
-    });
-    const clip = add(slice, 'clipPath', { id: `slice-${i}` });
-    add(clip, 'path', {
-      d: `M200 200L${200 + R * Math.cos(a)} ${200 + R * Math.sin(a)}A${R} ${R} 0 0 1 ${200 + R * Math.cos(b)} ${200 + R * Math.sin(b)}Z`,
-    });
-    add(slice, 'image', { href: './pizza.webp', width: 400, height: 400, 'clip-path': `url(#slice-${i})` });
-  }
-}

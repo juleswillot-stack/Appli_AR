@@ -24,7 +24,7 @@ import { AdaptiveResolution } from './adaptive';
 import { ASSETS, loadEngineFiles } from './assets';
 import { cameraErrorMessage, closeStream, openCamera } from './camera';
 import { debugEnabled, installDebugPanel, toggleDebug, type DebugPanel } from './debug';
-import { $, ask, drawHero, setButton, setChecked, setHint, toast } from './dom';
+import { $, ask, setButton, setChecked, setHint, toast } from './dom';
 import { reportError } from './errors';
 import { copyCanvas, FrameGrabber, releaseCanvas, videoClock } from './frames';
 import { drawCuts, drawDebug, drawEditor, drawHandles, drawToppings, type CutStyle, type HandleMark } from './overlay';
@@ -157,7 +157,6 @@ export class App {
       ? installDebugPanel({ get: () => this.fov, set: (v) => (this.fov = v) })
       : null;
     this.client = new VisionClient((e) => reportError('vision', e));
-    drawHero();
     this.bind();
     this.resize();
     this.syncControls();
@@ -179,7 +178,7 @@ export class App {
       const { files, offline } = await loadEngineFiles((ratio) => {
         this.engineProgress = ratio;
         label.textContent = ratio < 1 ? `Préparation… ${Math.round(ratio * 100)} %` : 'Démarrage du moteur…';
-        $('engine-bar').style.transform = `scaleX(${ratio})`;
+        $('home').style.setProperty('--p', String(ratio));
       });
       const detection = Segmenter.create(ASSETS.mediapipeLoader, files.mediapipeWasm, files.model);
       detection.catch(() => undefined); // L'erreur est traitée plus bas, une fois OpenCV prêt.

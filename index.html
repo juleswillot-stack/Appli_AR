@@ -8,7 +8,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="description" content="Filme une pizza ou un gâteau et coupe-le en parts vraiment égales." />
-    <meta name="theme-color" content="#8a1c22" />
+    <meta name="theme-color" content="#0c090b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Parts égales" />
@@ -40,22 +40,27 @@
 
     <!-- Chargement : la caméra s'ouvre ensuite toute seule -->
     <main id="home" class="screen">
-      <svg class="hero" viewBox="0 0 400 400" role="img" aria-label="Pizza découpée en huit parts égales">
-        <g id="hero-slices"></g>
+      <svg class="hero" viewBox="0 0 400 400" aria-hidden="true">
+        <defs>
+          <linearGradient id="verre" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#fff" stop-opacity="0.09" /><stop offset="1" stop-color="#fff" stop-opacity="0.03" />
+          </linearGradient>
+          <linearGradient id="braise" gradientUnits="userSpaceOnUse" x1="330" y1="30" x2="80" y2="370">
+            <stop stop-color="#ff9a5a" /><stop offset="0.55" stop-color="#e8402f" /><stop offset="1" stop-color="#8f1730" />
+          </linearGradient>
+        </defs>
+          <g class="slice" style="--i:0" transform="translate(4.5 -7.8)"><path fill="url(#verre)" d="M200 200L200.0 35.0A165 165 0 0 1 342.9 117.5Z" /><path fill="url(#braise)" class="lit" d="M200 200L200.0 35.0A165 165 0 0 1 342.9 117.5Z" /></g>
+          <g class="slice" style="--i:1" transform="translate(9.0 -0.0)"><path fill="url(#verre)" d="M200 200L342.9 117.5A165 165 0 0 1 342.9 282.5Z" /><path fill="url(#braise)" class="lit" d="M200 200L342.9 117.5A165 165 0 0 1 342.9 282.5Z" /></g>
+          <g class="slice" style="--i:2" transform="translate(4.5 7.8)"><path fill="url(#verre)" d="M200 200L342.9 282.5A165 165 0 0 1 200.0 365.0Z" /><path fill="url(#braise)" class="lit" d="M200 200L342.9 282.5A165 165 0 0 1 200.0 365.0Z" /></g>
+          <g class="slice" style="--i:3" transform="translate(-4.5 7.8)"><path fill="url(#verre)" d="M200 200L200.0 365.0A165 165 0 0 1 57.1 282.5Z" /><path fill="url(#braise)" class="lit" d="M200 200L200.0 365.0A165 165 0 0 1 57.1 282.5Z" /></g>
+          <g class="slice" style="--i:4" transform="translate(-9.0 0.0)"><path fill="url(#verre)" d="M200 200L57.1 282.5A165 165 0 0 1 57.1 117.5Z" /><path fill="url(#braise)" class="lit" d="M200 200L57.1 282.5A165 165 0 0 1 57.1 117.5Z" /></g>
+          <g class="slice" style="--i:5" transform="translate(-4.5 -7.8)"><path fill="url(#verre)" d="M200 200L57.1 117.5A165 165 0 0 1 200.0 35.0Z" /><path fill="url(#braise)" class="lit" d="M200 200L57.1 117.5A165 165 0 0 1 200.0 35.0Z" /></g>
       </svg>
-      <div class="home-card glass">
-        <div class="home-text">
-          <h1 id="title">À parts égales</h1>
-          <p>Filme ta pizza ou ton gâteau. Les lignes de coupe se posent dessus.</p>
-        </div>
-        <div class="home-actions">
-          <div id="engine" class="engine" role="status">
-            <span id="engine-text">Préparation…</span>
-            <span class="bar"><i id="engine-bar"></i></span>
-          </div>
-          <button id="retry" class="btn primary big" hidden>Réessayer</button>
-          <p class="fine">Aucune image ne quitte ton téléphone.</p>
-        </div>
+      <div class="home-text">
+        <h1 id="title">À parts égales</h1>
+        <div id="engine" class="engine" role="status"><span id="engine-text">Préparation…</span></div>
+        <button id="retry" class="btn primary big" hidden>Réessayer</button>
+        <p class="fine">Aucune image ne quitte ton téléphone.</p>
       </div>
     </main>
 

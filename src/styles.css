@@ -118,38 +118,28 @@ body[data-phase='home'] #home {
   inset: 0 0 calc(-1 * var(--manque, 0px));
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 20px;
-  padding: calc(var(--top) + 28px) calc(var(--right) + 14px) max(14px, var(--bottom)) calc(var(--left) + 14px);
-  background: radial-gradient(90% 55% at 85% 12%, #ff8a4c, transparent),
-    radial-gradient(90% 60% at 5% 45%, #e4342a, transparent), #5a1020;
+  padding: calc(var(--top) + 28px) calc(var(--right) + 24px) calc(var(--bottom) + 28px) calc(var(--left) + 24px);
+  background: radial-gradient(circle at var(--lueur, 50% 38%), rgb(228 52 42 / 0.3), rgb(228 52 42 / 0.08) 38%, transparent 68%), #0c090b;
+  text-align: center;
   overflow: hidden;
 }
-.home-card {
-  display: grid;
-  gap: 20px;
-  padding: 26px 20px 18px;
-  border-radius: 40px;
-}
+/* Six parts en verre, comme l'icône : elles s'allument l'une après l'autre (--p : chargement, de 0 à 1). */
 .hero {
   flex: 1 1 0;
   min-height: 0;
-  width: 100%;
-  overflow: visible;
+  width: min(100%, 330px);
 }
-.hero .slice {
-  transform-box: view-box;
-  transform-origin: 200px 200px;
+.hero path {
+  stroke: rgb(255 255 255 / 0.2);
+  stroke-width: 2;
+  stroke-linejoin: round;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .hero .slice {
-    animation: serve 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
-    animation-delay: calc(var(--i) * 45ms);
-  }
-}
-@keyframes serve {
-  from {
-    transform: translate(0, 0);
-  }
+.hero path.lit {
+  stroke: rgb(255 217 196 / 0.75);
+  opacity: clamp(0, var(--p, 0) * 6 - var(--i), 1);
+  transition: opacity 0.35s;
 }
 h1 {
   font-size: clamp(2.1rem, 11vw, 2.8rem);
@@ -157,48 +147,25 @@ h1 {
   letter-spacing: -0.04em;
   line-height: 1.02;
 }
-.home-text p {
-  margin-top: 10px;
-  max-width: 34ch;
-  color: var(--doux);
-  text-wrap: pretty;
-}
-.home-actions {
+.home-text {
   display: grid;
-  gap: 14px;
+  gap: 12px;
+  width: 100%;
+  max-width: 420px;
 }
 .engine {
-  display: grid;
-  gap: 8px;
+  min-height: 2.8em; /* un message d'erreur tient sur deux lignes sans tout décaler */
   color: var(--doux);
-  font-size: 0.88rem;
-  text-align: center;
-}
-.bar {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--voile);
-  overflow: hidden;
-}
-.bar i {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--alerte);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.2s;
-}
-.engine.ready .bar {
-  display: none;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
 }
 .engine.error {
   color: var(--alerte);
 }
 .fine {
-  text-align: center;
+  margin-top: 12px;
   font-size: 0.88rem;
-  color: var(--doux);
+  color: rgb(255 255 255 / 0.62);
 }
 
 /* --- Boutons --- */
@@ -753,12 +720,14 @@ body:has(#rect-row:not([hidden])) #toast {
   body[data-phase='home'] #home {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    align-items: center;
+    place-items: center;
+    --lueur: 26% 50%;
     column-gap: 24px;
     padding-top: calc(var(--top) + 14px);
   }
   .hero {
     height: 100%;
+    max-height: 330px;
   }
   .panel {
     left: auto;

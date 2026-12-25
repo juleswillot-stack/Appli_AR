@@ -49,7 +49,7 @@ async function download(url: string, onBytes: (n: number) => void): Promise<Resp
   return new Response(new Blob(chunks), { headers: { 'content-type': type } });
 }
 
-/** Taille approximative des trois fichiers lourds, pour la barre de progression. */
+/** Taille approximative des trois fichiers lourds, pour la progression affichée. */
 const EXPECTED_BYTES = 25_900_000;
 
 export interface EngineFiles {
